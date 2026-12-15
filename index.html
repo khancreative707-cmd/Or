@@ -1,2392 +1,667 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <link rel="icon" href="data:,">
   <title>Murmuration</title>
-  <link rel="icon" href="data:," />
   <style>
     :root {
-      --bg-panel: rgba(11, 13, 21, 0.56);
-      --bg-panel-hover: rgba(18, 21, 33, 0.72);
-      --border-hairline: rgba(246, 224, 198, 0.14);
-      --border-strong: rgba(246, 224, 198, 0.28);
-      --text-primary: rgba(247, 238, 227, 0.92);
-      --text-secondary: rgba(223, 210, 196, 0.62);
-      --accent: #e5a96d;
-      --accent-soft: rgba(229, 169, 109, 0.24);
-      --radius-pill: 999px;
-      --radius-panel: 14px;
-      --font-sans: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color-scheme: dark;
+      --glass: rgba(16, 20, 31, 0.72);
+      --line: rgba(255, 255, 255, 0.12);
+      --text: rgba(255, 255, 255, 0.92);
+      --muted: rgba(255, 255, 255, 0.58);
+      --accent: #d9a26f;
     }
-
-    *, *::before, *::after {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #1b2031; }
+    body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #scene { position: fixed; inset: 0; }
+    .title {
+      position: fixed; left: 22px; top: 18px; z-index: 4;
+      font-size: 11px; line-height: 1; letter-spacing: 0.34em;
+      text-transform: uppercase; color: var(--text); text-shadow: 0 1px 12px rgba(0,0,0,.35);
+      pointer-events: none;
     }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      height: 100dvh;
+    #hint {
+      position: fixed; z-index: 4; left: 50%; bottom: 26px; transform: translateX(-50%);
+      margin: 0; color: rgba(255,255,255,.78); font-size: 12px;
+      letter-spacing: 0.02em; text-align: center; white-space: nowrap;
+      padding: 9px 13px; border: 1px solid rgba(255,255,255,.08);
+      border-radius: 999px; background: rgba(18,22,32,.25);
+      backdrop-filter: blur(8px); transition: opacity 1.8s ease;
+      pointer-events: none;
+    }
+    #hint.hidden { opacity: 0; }
+    #panel {
+      position: fixed; z-index: 5; right: 18px; top: 18px;
+      width: 214px; color: var(--text);
+      border: 1px solid var(--line); border-radius: 10px;
+      background: var(--glass); backdrop-filter: blur(14px) saturate(1.1);
+      box-shadow: 0 12px 40px rgba(6, 8, 18, .18);
       overflow: hidden;
-      overscroll-behavior: none;
-      background: #0d111b;
-      color: var(--text-primary);
-      font-family: var(--font-sans);
-      font-size: 13px;
-      line-height: 1.4;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-touch-callout: none;
-      touch-action: none;
     }
-
-    #canvas-host {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      height: 100dvh;
-    }
-
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      cursor: crosshair;
-      -webkit-touch-callout: none;
-    }
-
-    canvas.orbiting {
-      cursor: grabbing;
-    }
-
-    /* Corner title */
-    .hud-title {
-      position: fixed;
-      top: max(18px, env(safe-area-inset-top));
-      left: max(22px, env(safe-area-inset-left));
-      z-index: 10;
-      pointer-events: none;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-
-    .hud-title h1 {
-      margin: 0;
-      font-family: var(--font-display);
-      font-size: 12px;
-      font-weight: 500;
-      letter-spacing: 0.28em;
-      text-transform: uppercase;
-      color: rgba(250, 240, 228, 0.88);
-      text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35);
-    }
-
-    .hud-meta {
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      color: rgba(235, 220, 205, 0.56);
-      font-variant-numeric: tabular-nums;
-      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
-    }
-
-    /* Top-right controls bar */
-    .hud-actions {
-      position: fixed;
-      top: max(16px, env(safe-area-inset-top));
-      right: max(18px, env(safe-area-inset-right));
-      z-index: 20;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .hud-btn {
-      appearance: none;
-      border: 1px solid var(--border-hairline);
-      background: var(--bg-panel);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      color: var(--text-primary);
-      border-radius: var(--radius-pill);
-      height: 32px;
-      padding: 0 12px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-family: inherit;
-      font-size: 11.5px;
-      font-weight: 450;
-      letter-spacing: 0.06em;
+    #panelHeader {
+      width: 100%; height: 39px; padding: 0 12px;
+      display: flex; align-items: center; justify-content: space-between;
+      border: 0; background: transparent; color: var(--text);
+      font: 600 10px/1 inherit; letter-spacing: .18em; text-transform: uppercase;
       cursor: pointer;
-      transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
     }
-
-    .hud-btn:hover {
-      background: var(--bg-panel-hover);
-      border-color: var(--border-strong);
+    #panelHeader span:last-child {
+      width: 8px; height: 8px; border-right: 1px solid var(--muted); border-bottom: 1px solid var(--muted);
+      transform: rotate(45deg) translate(-2px, -2px); transition: transform .2s ease;
     }
-
-    .hud-btn[aria-pressed="true"],
-    .hud-btn[aria-expanded="true"] {
-      border-color: rgba(229, 169, 109, 0.45);
-      color: #fae8d4;
+    #panel.collapsed #panelHeader span:last-child { transform: rotate(-45deg); }
+    #panelBody { padding: 3px 12px 12px; }
+    #panel.collapsed #panelBody { display: none; }
+    .control { display: grid; gap: 7px; padding: 8px 0 7px; border-top: 1px solid rgba(255,255,255,.07); }
+    .control label { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+    .control output { color: var(--text); font-variant-numeric: tabular-nums; }
+    input[type="range"] {
+      width: 100%; height: 14px; margin: 0; appearance: none; background: transparent;
     }
-
-    .hud-btn svg {
-      width: 13px;
-      height: 13px;
-      stroke: currentColor;
-      fill: none;
-      stroke-width: 1.6;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-      flex-shrink: 0;
+    input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: rgba(255,255,255,.22); }
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none; width: 10px; height: 10px; margin-top: -4px; border-radius: 50%;
+      border: 1px solid rgba(255,255,255,.75); background: var(--accent); box-shadow: 0 0 12px rgba(217,162,111,.28);
     }
-
-    /* Collapsible control panel */
-    .control-panel {
-      position: fixed;
-      top: calc(max(16px, env(safe-area-inset-top)) + 40px);
-      right: max(18px, env(safe-area-inset-right));
-      z-index: 20;
-      width: 268px;
-      padding: 16px;
-      border-radius: var(--radius-panel);
-      border: 1px solid var(--border-hairline);
-      background: var(--bg-panel);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.36);
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      opacity: 1;
-      transform: translateY(0) scale(1);
-      transform-origin: top right;
-      transition: opacity 200ms ease, transform 200ms ease, visibility 200ms ease;
+    input[type="range"]::-moz-range-track { height: 2px; background: rgba(255,255,255,.22); }
+    input[type="range"]::-moz-range-thumb {
+      width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255,255,255,.75); background: var(--accent);
     }
-
-    .control-panel.collapsed {
-      opacity: 0;
-      transform: translateY(-6px) scale(0.98);
-      pointer-events: none;
-      visibility: hidden;
+    #reset {
+      width: 100%; height: 32px; margin-top: 3px; border: 1px solid rgba(255,255,255,.12);
+      border-radius: 6px; background: rgba(255,255,255,.04); color: var(--text);
+      font: 600 10px/1 inherit; letter-spacing: .12em; text-transform: uppercase; cursor: pointer;
     }
-
-    .control-group {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .control-header {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .control-label {
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--text-secondary);
-    }
-
-    .control-value {
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
-      color: var(--text-primary);
-    }
-
-    /* Custom range slider */
-    input[type="range"].slider {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 100%;
-      height: 18px;
-      background: transparent;
-      cursor: pointer;
-      margin: 0;
-      touch-action: pan-x;
-    }
-
-    input[type="range"].slider:focus {
-      outline: none;
-    }
-
-    input[type="range"].slider::-webkit-slider-runnable-track {
-      height: 2px;
-      border-radius: 2px;
-      background: rgba(246, 224, 198, 0.2);
-    }
-
-    input[type="range"].slider::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: #f3dfca;
-      border: 1.5px solid rgba(15, 18, 28, 0.75);
-      margin-top: -5px;
-      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
-      transition: transform 120ms ease, background 120ms ease;
-    }
-
-    input[type="range"].slider:hover::-webkit-slider-thumb {
-      transform: scale(1.16);
-      background: #ffffff;
-    }
-
-    input[type="range"].slider::-moz-range-track {
-      height: 2px;
-      border-radius: 2px;
-      background: rgba(246, 224, 198, 0.2);
-    }
-
-    input[type="range"].slider::-moz-range-thumb {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: #f3dfca;
-      border: 1.5px solid rgba(15, 18, 28, 0.75);
-      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
-    }
-
-    input[type="range"].slider.dusk-track::-webkit-slider-runnable-track {
-      height: 3px;
-      background: linear-gradient(90deg, #e79e5e 0%, #9b5c8a 36%, #2f4b82 70%, #d48957 100%);
-    }
-
-    input[type="range"].slider.dusk-track::-moz-range-track {
-      height: 3px;
-      background: linear-gradient(90deg, #e79e5e 0%, #9b5c8a 36%, #2f4b82 70%, #d48957 100%);
-    }
-
-    /* Segmented toggle for Auto / Manual sky */
-    .segmented {
-      display: inline-flex;
-      border: 1px solid var(--border-hairline);
-      border-radius: var(--radius-pill);
-      padding: 2px;
-      background: rgba(0, 0, 0, 0.2);
-    }
-
-    .segmented button {
-      appearance: none;
-      border: none;
-      background: transparent;
-      color: var(--text-secondary);
-      font-family: inherit;
-      font-size: 10.5px;
-      letter-spacing: 0.05em;
-      padding: 2px 8px;
-      border-radius: var(--radius-pill);
-      cursor: pointer;
-      transition: background 150ms ease, color 150ms ease;
-    }
-
-    .segmented button.active {
-      background: rgba(243, 223, 202, 0.18);
-      color: var(--text-primary);
-    }
-
-    .panel-footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding-top: 4px;
-      border-top: 1px solid rgba(246, 224, 198, 0.08);
-    }
-
-    .reset-btn {
-      appearance: none;
-      width: 100%;
-      height: 30px;
-      border-radius: 8px;
-      border: 1px solid var(--border-hairline);
-      background: rgba(255, 255, 255, 0.04);
-      color: var(--text-primary);
-      font-family: inherit;
-      font-size: 11px;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      cursor: pointer;
-      transition: background 160ms ease, border-color 160ms ease;
-    }
-
-    .reset-btn:hover {
-      background: rgba(255, 255, 255, 0.1);
-      border-color: var(--border-strong);
-    }
-
-    /* First-load hint */
-    .hint {
-      position: fixed;
-      left: 50%;
-      bottom: max(22px, env(safe-area-inset-bottom));
-      transform: translateX(-50%);
-      z-index: 15;
-      pointer-events: none;
-      padding: 7px 14px;
-      border-radius: var(--radius-pill);
-      background: rgba(11, 13, 21, 0.44);
-      border: 1px solid rgba(246, 224, 198, 0.12);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      color: rgba(247, 238, 227, 0.84);
-      font-size: 11.5px;
-      letter-spacing: 0.04em;
-      white-space: nowrap;
-      opacity: 0;
-      transition: opacity 700ms ease;
-    }
-
-    .hint.visible {
-      opacity: 1;
-    }
-
-    @media (max-width: 640px) {
-      .hud-title {
-        top: max(14px, env(safe-area-inset-top));
-        left: max(16px, env(safe-area-inset-left));
-      }
-
-      .hud-actions {
-        top: max(12px, env(safe-area-inset-top));
-        right: max(14px, env(safe-area-inset-right));
-      }
-
-      .hud-btn {
-        height: 34px;
-        padding: 0 11px;
-      }
-
-      .control-panel {
-        top: calc(max(12px, env(safe-area-inset-top)) + 42px);
-        right: max(14px, env(safe-area-inset-right));
-        left: max(14px, env(safe-area-inset-left));
-        width: auto;
-        padding: 14px 16px;
-      }
-
-      input[type="range"].slider {
-        height: 26px;
-      }
-
-      input[type="range"].slider::-webkit-slider-thumb {
-        width: 16px;
-        height: 16px;
-        margin-top: -7px;
-      }
-
-      .hint {
-        font-size: 11px;
-        max-width: calc(100vw - 28px);
-        white-space: normal;
-        text-align: center;
-      }
-    }
-
-    @media (pointer: coarse) {
-      input[type="range"].slider {
-        height: 28px;
-      }
-
-      input[type="range"].slider::-webkit-slider-thumb {
-        width: 16px;
-        height: 16px;
-        margin-top: -7px;
-      }
-    }
-
-    @media (max-height: 520px) {
-      .hud-title {
-        top: max(10px, env(safe-area-inset-top));
-        left: max(14px, env(safe-area-inset-left));
-      }
-
-      .hud-actions {
-        top: max(10px, env(safe-area-inset-top));
-        right: max(14px, env(safe-area-inset-right));
-      }
-
-      .control-panel {
-        top: calc(max(10px, env(safe-area-inset-top)) + 38px);
-        max-height: calc(100dvh - 58px);
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        gap: 10px;
-        padding: 12px 14px;
-      }
-
-      .hint {
-        bottom: max(12px, env(safe-area-inset-bottom));
-      }
+    #reset:hover { background: rgba(255,255,255,.08); }
+    @media (max-width: 600px) {
+      .title { left: 14px; top: 14px; }
+      #panel { right: 10px; top: 10px; width: 190px; }
+      #hint { bottom: calc(18px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); font-size: 11px; }
     }
   </style>
-
   <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
-      }
-    }
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js"}}
   </script>
 </head>
 <body>
-  <div id="canvas-host"></div>
-
-  <header class="hud-title">
-    <h1>Murmuration</h1>
-    <div class="hud-meta" id="hud-phase">Amber Dusk</div>
-  </header>
-
-  <div class="hud-actions">
-    <button type="button" class="hud-btn" id="sound-toggle" aria-pressed="false" aria-label="Toggle ambient sound">
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M2.5 6.2H5l3.5-3v9.6L5 9.8H2.5z" />
-        <path id="sound-waves" d="M11 5.4a3.6 3.6 0 0 1 0 5.2M12.9 3.6a6.2 6.2 0 0 1 0 8.8" opacity="0.35" />
-      </svg>
-      <span id="sound-label">Sound</span>
-    </button>
-
-    <button type="button" class="hud-btn" id="panel-toggle" aria-expanded="false" aria-controls="control-panel">
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
-        <circle cx="5.5" cy="4.5" r="1.2" fill="currentColor" stroke="none" />
-        <circle cx="10.5" cy="8" r="1.2" fill="currentColor" stroke="none" />
-        <circle cx="6.5" cy="11.5" r="1.2" fill="currentColor" stroke="none" />
-      </svg>
-      <span>Controls</span>
-    </button>
-  </div>
-
-  <aside class="control-panel collapsed" id="control-panel" aria-label="Simulation controls">
-    <div class="control-group">
-      <div class="control-header">
-        <label class="control-label" for="bird-count">Birds</label>
-        <span class="control-value" id="bird-count-val">7,000</span>
+  <div id="scene"></div>
+  <div class="title">Murmuration</div>
+  <p id="hint">Hold and point to summon the hawk</p>
+  <aside id="panel" aria-label="Scene controls">
+    <button id="panelHeader" type="button" aria-expanded="true"><span>Scene</span><span></span></button>
+    <div id="panelBody">
+      <div class="control"><label for="birds">Bird count <output id="birdOutput">6,000</output></label>
+        <input id="birds" type="range" min="2500" max="6000" step="250" value="6000" aria-label="Bird count" />
       </div>
-      <input class="slider" id="bird-count" type="range" min="1000" max="12000" step="500" value="7000" />
-    </div>
-
-    <div class="control-group">
-      <div class="control-header">
-        <label class="control-label" for="tightness">Flock tightness</label>
-        <span class="control-value" id="tightness-val">1.00</span>
+      <div class="control"><label for="tightness">Flock tightness <output id="tightOutput">Balanced</output></label>
+        <input id="tightness" type="range" min="0" max="100" step="1" value="58" aria-label="Flock tightness" />
       </div>
-      <input class="slider" id="tightness" type="range" min="0.4" max="1.8" step="0.05" value="1.0" />
-    </div>
-
-    <div class="control-group">
-      <div class="control-header">
-        <label class="control-label" for="speed">Flock speed</label>
-        <span class="control-value" id="speed-val">1.00</span>
+      <div class="control"><label for="speed">Flock speed <output id="speedOutput">Normal</output></label>
+        <input id="speed" type="range" min="50" max="150" step="1" value="100" aria-label="Flock speed" />
       </div>
-      <input class="slider" id="speed" type="range" min="0.5" max="1.7" step="0.05" value="1.0" />
-    </div>
-
-    <div class="control-group">
-      <div class="control-header">
-        <label class="control-label" for="time-slider">Time of day</label>
-        <div class="segmented" role="group" aria-label="Time of day mode">
-          <button type="button" id="tod-auto" class="active">Auto</button>
-          <button type="button" id="tod-manual">Manual</button>
-        </div>
+      <div class="control"><label for="time">Time of day <output id="timeOutput">Auto</output></label>
+        <input id="time" type="range" min="0" max="100" step="1" value="0" aria-label="Time of day" />
       </div>
-      <input class="slider dusk-track" id="time-slider" type="range" min="0" max="1" step="0.002" value="0.08" />
-    </div>
-
-    <div class="panel-footer">
-      <button type="button" class="reset-btn" id="reset-btn">Reset</button>
+      <button id="reset" type="button">Reset</button>
     </div>
   </aside>
-
-  <div class="hint" id="hint">Press and hold anywhere to summon the hawk</div>
-
   <script type="module">
     import * as THREE from 'three';
 
-    /* =========================================================================
-       1. CONFIG
-       ========================================================================= */
-    const IS_MOBILE =
-      /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-      (window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 900);
-
-    const CONFIG = {
-      MAX_BIRDS: 12000,
-      MAX_SLIDER_BIRDS: IS_MOBILE ? 6000 : 12000,
-      DEFAULT_BIRDS: IS_MOBILE ? 3000 : 7000,
-      MIN_BIRDS: 1000,
-      MAX_DPR: IS_MOBILE ? 1.5 : 2.0,
-
-      // Spatial hash grid covering the sky volume above the lake
-      GRID_X: 32,
-      GRID_Y: 16,
-      GRID_Z: 32,
-      CELL_SIZE: 5.5,
-      ORIGIN_X: -88,
-      ORIGIN_Y: 0,
-      ORIGIN_Z: -88,
-      MAX_NEIGHBOR_CHECKS: IS_MOBILE ? 12 : 18,
-
-      // Boids & murmuration flight dynamics
-      BASE_CRUISE_SPEED: 14.5,
-      MIN_SPEED_FACTOR: 0.72,
-      MAX_SPEED_FACTOR: 1.55,
-      SEPARATION_RADIUS: 2.2,
-      NEIGHBOR_RADIUS: 7.4,
-      SEPARATION_WEIGHT: 18.5,
-      ALIGNMENT_WEIGHT: 5.2,
-      COHESION_WEIGHT: 3.1,
-      ATTRACTOR_WEIGHT: 2.35,
-      CURL_WEIGHT: 2.25,
-      ALTITUDE_MIN: 6.5,
-      ALTITUDE_MAX: 48.0,
-      LAKE_RADIUS_LIMIT: 92.0,
-
-      // Predator (hawk) interaction
-      PREDATOR_RADIUS: 24.0,
-      PREDATOR_ESCAPE_FORCE: 58.0,
-      PANIC_SPREAD_RATE: 0.93,
-      PANIC_DECAY_RATE: 1.25,
-      HAWK_CRUISE_SPEED: 26.5,
-
-      // Dusk sky cycle (~90 seconds full loop)
-      DUSK_CYCLE_SECONDS: 90.0,
-      INITIAL_TIME_OF_DAY: 0.08,
-
-      // Camera constraints (shoreline vantage frames both sky flock and lake reflection cleanly)
-      CAM_MIN_Y: 2.4,
-      CAM_MIN_ELEVATION: -0.18,
-      CAM_MAX_ELEVATION: 0.85,
-      CAM_MIN_DIST: 28.0,
-      CAM_MAX_DIST: 135.0,
-      CAM_DEFAULT_AZIMUTH: 0.38,
-      CAM_DEFAULT_ELEVATION: -0.02,
-      CAM_DEFAULT_DIST: IS_MOBILE ? 80.0 : 76.0,
-      CAM_DRIFT_SPEED: 0.022,
-
-      // Lake & horizon geometry (lighter mesh tessellation on mobile GPUs)
-      HORIZON_RADIUS: 158.0,
-      SKY_RADIUS: 420.0,
-      SKY_W_SEGS: IS_MOBILE ? 28 : 48,
-      SKY_H_SEGS: IS_MOBILE ? 18 : 32,
-      LAKE_SEGS: IS_MOBILE ? 64 : 128,
-      TREELINE_SEGMENTS: IS_MOBILE ? 320 : 640,
-      REED_CLUSTERS: IS_MOBILE ? 16 : 26,
-    };
-
-    const GRID_CELLS = CONFIG.GRID_X * CONFIG.GRID_Y * CONFIG.GRID_Z;
-
-    /* =========================================================================
-       2. STATE & UTILITIES
-       ========================================================================= */
-    const state = {
-      birdCount: CONFIG.DEFAULT_BIRDS,
-      tightness: 1.0,
-      speedScale: 1.0,
-      autoTime: true,
-      timeOfDay: CONFIG.INITIAL_TIME_OF_DAY,
-      simTime: 0,
-      frameIndex: 0,
-      paused: false,
-      soundEnabled: false,
-      hintDismissed: false,
-
-      // Smoothed flock centroid for camera framing
-      centroid: new THREE.Vector3(0, 22, 0),
-      camTarget: new THREE.Vector3(0, 18, 0),
-
-      // Camera spherical coordinates
-      azimuth: CONFIG.CAM_DEFAULT_AZIMUTH,
-      elevation: CONFIG.CAM_DEFAULT_ELEVATION,
-      distance: CONFIG.CAM_DEFAULT_DIST,
-      targetAzimuth: CONFIG.CAM_DEFAULT_AZIMUTH,
-      targetElevation: CONFIG.CAM_DEFAULT_ELEVATION,
-      targetDistance: CONFIG.CAM_DEFAULT_DIST,
-
-      // Hawk state
-      hawkActive: false,
-      hawkPresence: 0, // 0..1 smooth fade in/out
-      hawkPos: new THREE.Vector3(0, 32, 0),
-      hawkVel: new THREE.Vector3(14, 0, 4),
-      hawkTarget: new THREE.Vector3(0, 24, 0),
-      hawkFlapPhase: 0,
-      hawkBank: 0,
-    };
-
-    function clamp(v, lo, hi) {
-      return v < lo ? lo : v > hi ? hi : v;
-    }
-
-    function lerp(a, b, t) {
-      return a + (b - a) * t;
-    }
-
-    // Deterministic seeded PRNG for reproducible horizon silhouettes & initial seeds
-    function mulberry32(seed) {
-      let a = seed >>> 0;
-      return function () {
-        a |= 0;
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
-    }
-
-    /* =========================================================================
-       3. SIMULATION (Flat TypedArrays + Spatial Hash Grid)
-       ========================================================================= */
-    const N_MAX = CONFIG.MAX_BIRDS;
-    const px = new Float32Array(N_MAX);
-    const py = new Float32Array(N_MAX);
-    const pz = new Float32Array(N_MAX);
-    const vx = new Float32Array(N_MAX);
-    const vy = new Float32Array(N_MAX);
-    const vz = new Float32Array(N_MAX);
-    const panic = new Float32Array(N_MAX);
-    const panicNext = new Float32Array(N_MAX);
-    const bankArr = new Float32Array(N_MAX);
-    const flapPhase = new Float32Array(N_MAX);
-
-    // Interleaved GPU buffers updated in-place each frame
-    const gpuPos = new Float32Array(N_MAX * 3);
-    const gpuVel = new Float32Array(N_MAX * 3);
-    const gpuState = new Float32Array(N_MAX * 2); // [bank, flapPhase + panic encoding]
-    const gpuSeed = new Float32Array(N_MAX * 2);  // [phaseOffset, sizeScale]
-
-    // Spatial hash linked list arrays
-    const cellHead = new Int32Array(GRID_CELLS);
-    const cellCount = new Int32Array(GRID_CELLS);
-    const nextBird = new Int32Array(N_MAX);
-    const birdCell = new Int32Array(N_MAX);
-
-    // Roaming attractors & reusable scratch math objects (avoids per-frame GC on mobile)
-    const attractorA = new THREE.Vector3();
-    const attractorB = new THREE.Vector3();
-    const _centroidTarget = new THREE.Vector3();
-    const _hawkFwd = new THREE.Vector3();
-    const _hawkUpRef = new THREE.Vector3();
-    const _hawkRight = new THREE.Vector3();
-    const _hawkUp = new THREE.Vector3();
-    const _hawkBankMat = new THREE.Matrix4();
-    const _hawkBasis = new THREE.Matrix4();
-    const _hawkSpawnOffset = new THREE.Vector3(10, 12, 8);
-
-    function initFlock() {
-      const rand = mulberry32(1337);
-      for (let i = 0; i < N_MAX; i++) {
-        // Seed birds in two flowing ribbons over the lake so initial frame looks alive
-        const lobe = i % 2 === 0 ? 1 : -1;
-        const theta = rand() * Math.PI * 2;
-        const radius = 6 + Math.pow(rand(), 0.7) * 24;
-        px[i] = lobe * 10 + Math.cos(theta) * radius;
-        py[i] = 19 + (rand() - 0.5) * 12 + Math.sin(theta * 2) * 3.0;
-        pz[i] = Math.sin(theta) * radius * 0.75;
-
-        const heading = theta + Math.PI * 0.5 + (rand() - 0.5) * 0.35;
-        const spd = CONFIG.BASE_CRUISE_SPEED * (0.9 + rand() * 0.2);
-        vx[i] = Math.cos(heading) * spd;
-        vy[i] = (rand() - 0.5) * 2.0;
-        vz[i] = Math.sin(heading) * spd;
-
-        panic[i] = 0;
-        panicNext[i] = 0;
-        bankArr[i] = 0;
-        flapPhase[i] = rand() * Math.PI * 2;
-
-        gpuSeed[i * 2] = rand() * Math.PI * 2;
-        gpuSeed[i * 2 + 1] = 0.84 + rand() * 0.36; // individual starling scale variation
-      }
-      syncGpuBuffers(N_MAX);
-    }
-
-    function syncGpuBuffers(count) {
-      for (let i = 0; i < count; i++) {
-        const i3 = i * 3;
-        const i2 = i * 2;
-        gpuPos[i3] = px[i];
-        gpuPos[i3 + 1] = py[i];
-        gpuPos[i3 + 2] = pz[i];
-        gpuVel[i3] = vx[i];
-        gpuVel[i3 + 1] = vy[i];
-        gpuVel[i3 + 2] = vz[i];
-        gpuState[i2] = bankArr[i];
-        // Pack integer flap wave? Keep exact continuous phase and encode panic in fractional/separate range:
-        // Actually pack phase mod 2PI? Simpler: sin(flapPhase) is periodic; encode flapPhase in [0, 62.8] and panic via extra attribute or pass directly!
-        // Let's keep flapPhase continuous and let gpuState.y = flapPhase; panic increases flap frequency smoothly on CPU!
-        gpuState[i2 + 1] = flapPhase[i];
-      }
-    }
-
-    function updateAttractors(t) {
-      // Smooth Lissajous & harmonic ribbons that cross, stretch, split, and re-merge
-      const splitWave = 0.5 + 0.5 * Math.sin(t * 0.21); // periodically separates two sub-ribbons
-      const splitOffset = 8.0 + splitWave * 18.0;
-
-      attractorA.set(
-        Math.sin(t * 0.28) * 34.0 + Math.cos(t * 0.13) * 14.0 - splitOffset * 0.35,
-        20.5 + Math.sin(t * 0.41) * 6.5 + Math.cos(t * 0.19) * 3.0,
-        Math.cos(t * 0.23) * 28.0 + Math.sin(t * 0.17) * 10.0
-      );
-
-      attractorB.set(
-        Math.sin(t * 0.28 + 1.15 * splitWave) * 32.0 + splitOffset * 0.55,
-        22.0 + Math.cos(t * 0.37 + 0.8) * 7.0,
-        Math.cos(t * 0.23 - 0.9 * splitWave) * 26.0 - Math.sin(t * 0.15) * 12.0
-      );
-    }
-
-    function buildSpatialHash(count) {
-      cellHead.fill(-1);
-      cellCount.fill(0);
-
-      const invCell = 1.0 / CONFIG.CELL_SIZE;
-      const gxMax = CONFIG.GRID_X - 1;
-      const gyMax = CONFIG.GRID_Y - 1;
-      const gzMax = CONFIG.GRID_Z - 1;
-      const gxSize = CONFIG.GRID_X;
-      const gxySize = CONFIG.GRID_X * CONFIG.GRID_Y;
-
-      for (let i = 0; i < count; i++) {
-        let cx = ((px[i] - CONFIG.ORIGIN_X) * invCell) | 0;
-        let cy = ((py[i] - CONFIG.ORIGIN_Y) * invCell) | 0;
-        let cz = ((pz[i] - CONFIG.ORIGIN_Z) * invCell) | 0;
-
-        if (cx < 0) cx = 0; else if (cx > gxMax) cx = gxMax;
-        if (cy < 0) cy = 0; else if (cy > gyMax) cy = gyMax;
-        if (cz < 0) cz = 0; else if (cz > gzMax) cz = gzMax;
-
-        const cellIdx = cx + cy * gxSize + cz * gxySize;
-        birdCell[i] = cellIdx;
-        nextBird[i] = cellHead[cellIdx];
-        cellHead[cellIdx] = i;
-        cellCount[cellIdx]++;
-      }
-    }
-
-    function updateHawk(dt) {
-      if (state.hawkActive) {
-        state.hawkPresence = Math.min(1.0, state.hawkPresence + dt * 4.5);
-      } else {
-        state.hawkPresence = Math.max(0.0, state.hawkPresence - dt * 1.4);
-      }
-
-      if (state.hawkPresence <= 0.001) return;
-
-      const desired = state.hawkTarget;
-      // When holding pointer, weave subtly around the target so it actively hunts through dense birds
-      let tx = desired.x;
-      let ty = desired.y;
-      let tz = desired.z;
-
-      if (state.hawkActive) {
-        tx += Math.sin(state.simTime * 2.4) * 3.5;
-        ty += Math.cos(state.simTime * 3.1) * 1.8;
-        tz += Math.cos(state.simTime * 2.1) * 3.5;
-      } else {
-        // Peel upward and away once released
-        tx += state.hawkVel.x * 0.9;
-        ty += 18.0;
-        tz += state.hawkVel.z * 0.9;
-      }
-
-      ty = Math.max(3.2, ty);
-
-      const dx = tx - state.hawkPos.x;
-      const dy = ty - state.hawkPos.y;
-      const dz = tz - state.hawkPos.z;
-      const dist = Math.hypot(dx, dy, dz) + 1e-5;
-
-      const speed = CONFIG.HAWK_CRUISE_SPEED * (state.hawkActive ? clamp(dist * 0.14, 0.75, 1.45) : 1.15);
-      const desVx = (dx / dist) * speed;
-      const desVy = (dy / dist) * speed;
-      const desVz = (dz / dist) * speed;
-
-      const steerRate = Math.min(1.0, dt * 4.8);
-      const prevVx = state.hawkVel.x;
-      const prevVz = state.hawkVel.z;
-      state.hawkVel.x = lerp(state.hawkVel.x, desVx, steerRate);
-      state.hawkVel.y = lerp(state.hawkVel.y, desVy, steerRate);
-      state.hawkVel.z = lerp(state.hawkVel.z, desVz, steerRate);
-
-      state.hawkPos.addScaledVector(state.hawkVel, dt);
-      state.hawkPos.y = Math.max(2.6, state.hawkPos.y);
-
-      // Compute bank from horizontal turn rate
-      const hSpeed = Math.hypot(state.hawkVel.x, state.hawkVel.z) + 1e-4;
-      const rx = -state.hawkVel.z / hSpeed;
-      const rz = state.hawkVel.x / hSpeed;
-      const latAcc = ((state.hawkVel.x - prevVx) * rx + (state.hawkVel.z - prevVz) * rz) / Math.max(dt, 0.001);
-      state.hawkBank = lerp(state.hawkBank, clamp(latAcc * 0.028, -0.85, 0.85), Math.min(1.0, dt * 8.0));
-
-      // Hawks flap briskly when climbing or accelerating, glide during dives
-      const diving = state.hawkVel.y < -3.0 ? 0.35 : 1.0;
-      state.hawkFlapPhase += dt * (7.2 * diving + Math.min(dist * 0.12, 3.0));
-    }
-
-    function stepSimulation(dt) {
-      const count = state.birdCount;
-      const t = (state.simTime += dt * state.speedScale);
-      state.frameIndex++;
-
-      updateAttractors(t);
-      updateHawk(dt);
-      buildSpatialHash(count);
-
-      const tightness = state.tightness;
-      const cruiseSpeed = CONFIG.BASE_CRUISE_SPEED * state.speedScale;
-      const minSpeed = cruiseSpeed * CONFIG.MIN_SPEED_FACTOR;
-      const maxSpeed = cruiseSpeed * CONFIG.MAX_SPEED_FACTOR;
-
-      const sepRadiusSq = (CONFIG.SEPARATION_RADIUS / Math.sqrt(tightness)) ** 2;
-      const neighRadiusSq = CONFIG.NEIGHBOR_RADIUS ** 2;
-
-      const gxSize = CONFIG.GRID_X;
-      const gySize = CONFIG.GRID_Y;
-      const gzSize = CONFIG.GRID_Z;
-      const gxySize = gxSize * gySize;
-
-      const hawkOn = state.hawkPresence > 0.1;
-      const hx = state.hawkPos.x;
-      const hy = state.hawkPos.y;
-      const hz = state.hawkPos.z;
-      const predRadSq = CONFIG.PREDATOR_RADIUS * CONFIG.PREDATOR_RADIUS;
-
-      let sumX = 0;
-      let sumY = 0;
-      let sumZ = 0;
-
-      // 27-cell neighborhood offsets flattened for fast iteration
-      const frameSalt = state.frameIndex;
-
-      for (let i = 0; i < count; i++) {
-        const x = px[i];
-        const y = py[i];
-        const z = pz[i];
-        const bvx = vx[i];
-        const bvy = vy[i];
-        const bvz = vz[i];
-
-        const cellIdx = birdCell[i];
-        const cz = (cellIdx / gxySize) | 0;
-        const rem = cellIdx - cz * gxySize;
-        const cy = (rem / gxSize) | 0;
-        const cx = rem - cy * gxSize;
-
-        let sepX = 0, sepY = 0, sepZ = 0;
-        let aliX = 0, aliY = 0, aliZ = 0;
-        let cohX = 0, cohY = 0, cohZ = 0;
-        let neighCount = 0;
-        let checks = 0;
-        let maxNeighborPanic = 0;
-
-        // Check center cell first, then surrounding 26 cells until topological/check budget is met
-        const startShift = (i + frameSalt) % 27;
-
-        for (let pass = 0; pass < 27 && checks < CONFIG.MAX_NEIGHBOR_CHECKS; pass++) {
-          // Always visit center cell (dx=0, dy=0, dz=0) at pass=0 for immediate separation accuracy
-          let ox, oy, oz;
-          if (pass === 0) {
-            ox = 0; oy = 0; oz = 0;
-          } else {
-            const idx27 = (pass + startShift) % 27;
-            if (idx27 === 13) continue; // skip center (already checked at pass 0)
-            oz = ((idx27 / 9) | 0) - 1;
-            const r9 = idx27 % 9;
-            oy = ((r9 / 3) | 0) - 1;
-            ox = (r9 % 3) - 1;
-          }
-
-          const nx = cx + ox;
-          const ny = cy + oy;
-          const nz = cz + oz;
-          if (nx < 0 || nx >= gxSize || ny < 0 || ny >= gySize || nz < 0 || nz >= gzSize) continue;
-
-          const nCell = nx + ny * gxSize + nz * gxySize;
-          const cPop = cellCount[nCell];
-          if (cPop === 0) continue;
-
-          // Stride through crowded cells to preserve uniform O(N) performance even during dense panic waves
-          const stride = cPop > 10 ? (cPop >> 3) : 1;
-          let j = cellHead[nCell];
-          let stepSkip = (i + pass) % stride;
-          while (stepSkip > 0 && j !== -1) {
-            j = nextBird[j];
-            stepSkip--;
-          }
-
-          while (j !== -1 && checks < CONFIG.MAX_NEIGHBOR_CHECKS) {
-            if (j !== i) {
-              const dx = px[j] - x;
-              const dy = py[j] - y;
-              const dz = pz[j] - z;
-              const dSq = dx * dx + dy * dy + dz * dz;
-
-              if (dSq < neighRadiusSq && dSq > 1e-6) {
-                aliX += vx[j];
-                aliY += vy[j];
-                aliZ += vz[j];
-                cohX += px[j];
-                cohY += py[j];
-                cohZ += pz[j];
-                neighCount++;
-
-                if (panic[j] > maxNeighborPanic) {
-                  maxNeighborPanic = panic[j];
-                }
-
-                if (dSq < sepRadiusSq) {
-                  const invD = 1.0 / (dSq + 0.08);
-                  sepX -= dx * invD;
-                  sepY -= dy * invD;
-                  sepZ -= dz * invD;
-                }
-              }
-              checks++;
-            }
-
-            for (let s = 0; s < stride && j !== -1; s++) {
-              j = nextBird[j];
-            }
-          }
-        }
-
-        let ax = sepX * CONFIG.SEPARATION_WEIGHT;
-        let ay = sepY * CONFIG.SEPARATION_WEIGHT;
-        let az = sepZ * CONFIG.SEPARATION_WEIGHT;
-
-        if (neighCount > 0) {
-          const invN = 1.0 / neighCount;
-          // Alignment
-          ax += (aliX * invN - bvx) * CONFIG.ALIGNMENT_WEIGHT * (1.0 + panic[i] * 0.9);
-          ay += (aliY * invN - bvy) * CONFIG.ALIGNMENT_WEIGHT * (1.0 + panic[i] * 0.9);
-          az += (aliZ * invN - bvz) * CONFIG.ALIGNMENT_WEIGHT * (1.0 + panic[i] * 0.9);
-
-          // Cohesion scaled by flock tightness
-          const cohWeight = CONFIG.COHESION_WEIGHT * tightness;
-          ax += (cohX * invN - x) * cohWeight;
-          ay += (cohY * invN - y) * cohWeight;
-          az += (cohZ * invN - z) * cohWeight;
-        }
-
-        // Dual roaming attractors create natural splitting ribbons and re-merging currents
-        const useB = (i & 7) < 3;
-        const att = useB ? attractorB : attractorA;
-        const attWeight = CONFIG.ATTRACTOR_WEIGHT * (0.65 + 0.35 * tightness);
-        ax += (att.x - x) * attWeight * 0.11;
-        ay += (att.y - y) * attWeight * 0.15;
-        az += (att.z - z) * attWeight * 0.11;
-
-        // Smooth divergence-free curl flow for silky ribbon folding & twisting
-        const curlX = Math.sin(y * 0.085 + t * 0.7) * Math.cos(z * 0.055 - t * 0.45);
-        const curlY = Math.sin(z * 0.075 + t * 0.55) * 0.45;
-        const curlZ = Math.cos(x * 0.065 - t * 0.6) * Math.sin(y * 0.08 + t * 0.5);
-        ax += curlX * CONFIG.CURL_WEIGHT;
-        ay += curlY * CONFIG.CURL_WEIGHT;
-        az += curlZ * CONFIG.CURL_WEIGHT;
-
-        // Predator evasion + wave-front panic propagation
-        let localPanic = panic[i];
-        if (maxNeighborPanic > localPanic) {
-          // Propagate panic outward faster than individual flight speed -> visible shockwave ripple
-          localPanic = lerp(localPanic, maxNeighborPanic * CONFIG.PANIC_SPREAD_RATE, Math.min(1.0, dt * 11.0));
-        } else {
-          localPanic = Math.max(0.0, localPanic - dt * CONFIG.PANIC_DECAY_RATE);
-        }
-
-        if (hawkOn) {
-          const pdx = x - hx;
-          const pdy = y - hy;
-          const pdz = z - hz;
-          const pdSq = pdx * pdx + pdy * pdy + pdz * pdz;
-
-          if (pdSq < predRadSq) {
-            const pd = Math.sqrt(pdSq) + 0.01;
-            const falloff = 1.0 - pd / CONFIG.PREDATOR_RADIUS;
-            const impulse = falloff * falloff * CONFIG.PREDATOR_ESCAPE_FORCE * state.hawkPresence;
-
-            // Radial scatter + slight upward/lateral flash expansion (classic starling flash reaction)
-            const invPd = 1.0 / pd;
-            ax += pdx * invPd * impulse;
-            ay += (pdy * invPd + 0.28) * impulse;
-            az += pdz * invPd * impulse;
-
-            localPanic = Math.max(localPanic, Math.min(1.0, falloff * 1.45 * state.hawkPresence));
-          }
-        }
-        panicNext[i] = localPanic;
-
-        // Soft boundary containment over the lake (keeps flock above water and inside horizon treeline)
-        if (y < CONFIG.ALTITUDE_MIN) {
-          ay += (CONFIG.ALTITUDE_MIN - y) * 9.5;
-        } else if (y > CONFIG.ALTITUDE_MAX) {
-          ay -= (y - CONFIG.ALTITUDE_MAX) * 5.0;
-        }
-        const horizDistSq = x * x + z * z;
-        if (horizDistSq > CONFIG.LAKE_RADIUS_LIMIT * CONFIG.LAKE_RADIUS_LIMIT) {
-          const horizDist = Math.sqrt(horizDistSq);
-          const pull = (horizDist - CONFIG.LAKE_RADIUS_LIMIT) * 0.48;
-          ax -= (x / horizDist) * pull;
-          az -= (z / horizDist) * pull;
-        }
-
-        // Integrate velocity with aerodynamic cruise speed regulation
-        const simDt = dt * state.speedScale;
-        let nvx = bvx + ax * simDt;
-        let nvy = bvy + ay * simDt;
-        let nvz = bvz + az * simDt;
-
-        const speed = Math.hypot(nvx, nvy, nvz) + 1e-5;
-        const targetSpd = cruiseSpeed * (1.0 + localPanic * 0.58);
-        const clampedSpd = lerp(speed, clamp(speed, minSpeed, maxSpeed * (1.0 + localPanic * 0.45)), Math.min(1.0, dt * 6.5));
-        const finalSpd = lerp(clampedSpd, targetSpd, Math.min(1.0, dt * 2.2));
-        const spdScale = finalSpd / speed;
-        nvx *= spdScale;
-        nvy *= spdScale;
-        nvz *= spdScale;
-
-        // Compute banking into turns from lateral acceleration relative to flight heading
-        const hLen = Math.hypot(nvx, nvz) + 1e-4;
-        const rightX = -nvz / hLen;
-        const rightZ = nvx / hLen;
-        const latAcc = ax * rightX + az * rightZ;
-        const targetBank = clamp(latAcc * 0.042, -0.95, 0.95);
-        bankArr[i] = lerp(bankArr[i], targetBank, Math.min(1.0, dt * 8.0));
-
-        // Update position and wing-flap phase (faster beats when climbing or panicking)
-        const nxPos = x + nvx * simDt;
-        const nyPos = Math.max(1.2, y + nvy * simDt);
-        const nzPos = z + nvz * simDt;
-
-        px[i] = nxPos;
-        py[i] = nyPos;
-        pz[i] = nzPos;
-        vx[i] = nvx;
-        vy[i] = nvy;
-        vz[i] = nvz;
-
-        const climbBoost = nvy > 0 ? nvy * 0.35 : 0;
-        flapPhase[i] += dt * (11.5 * state.speedScale + localPanic * 8.5 + climbBoost);
-
-        sumX += nxPos;
-        sumY += nyPos;
-        sumZ += nzPos;
-      }
-
-      // Swap panic buffer
-      panic.set(panicNext.subarray(0, count));
-
-      // Smooth flock centroid for camera framing without allocating per frame
-      const invC = 1.0 / count;
-      _centroidTarget.set(sumX * invC, sumY * invC, sumZ * invC);
-      state.centroid.lerp(_centroidTarget, Math.min(1.0, dt * 2.2));
-
-      syncGpuBuffers(count);
-    }
-
-    /* =========================================================================
-       4. ENVIRONMENT (Dusk Sky Shader, Calm Lake, Treeline & Reeds)
-       ========================================================================= */
-    // Shared GLSL dusk sky + low sun glow function used by both Sky Dome and Lake Reflection
-    const SKY_GLSL_COMMON = /* glsl */ `
-      uniform float uTimeOfDay;
-      uniform float uTime;
-      uniform vec3 uFogColor;
-
-      // Smooth 3-phase cyclic dusk palette: 0.0 Amber -> 0.35 Violet -> 0.70 Deep Blue -> 1.0 Amber
-      void evalDuskPalette(float tod, out vec3 zenith, out vec3 midSky, out vec3 horizon, out vec3 sunColor, out vec3 sunDir) {
-        float phase = fract(tod) * 3.0;
-        float i0 = floor(phase);
-        float f = smoothstep(0.0, 1.0, fract(phase));
-
-        // Keyframe 0: Warm golden amber dusk
-        vec3 z0 = vec3(0.09, 0.13, 0.27);
-        vec3 m0 = vec3(0.46, 0.25, 0.32);
-        vec3 h0 = vec3(0.95, 0.61, 0.30);
-        vec3 s0 = vec3(1.00, 0.80, 0.48);
-
-        // Keyframe 1: Dusk violet / twilight magenta
-        vec3 z1 = vec3(0.06, 0.07, 0.19);
-        vec3 m1 = vec3(0.32, 0.17, 0.38);
-        vec3 h1 = vec3(0.84, 0.41, 0.44);
-        vec3 s1 = vec3(0.96, 0.56, 0.50);
-
-        // Keyframe 2: Deep blue twilight
-        vec3 z2 = vec3(0.02, 0.04, 0.12);
-        vec3 m2 = vec3(0.08, 0.15, 0.32);
-        vec3 h2 = vec3(0.32, 0.47, 0.68);
-        vec3 s2 = vec3(0.62, 0.74, 0.90);
-
-        if (i0 < 0.5) {
-          zenith = mix(z0, z1, f);
-          midSky = mix(m0, m1, f);
-          horizon = mix(h0, h1, f);
-          sunColor = mix(s0, s1, f);
-        } else if (i0 < 1.5) {
-          zenith = mix(z1, z2, f);
-          midSky = mix(m1, m2, f);
-          horizon = mix(h1, h2, f);
-          sunColor = mix(s1, s2, f);
-        } else {
-          zenith = mix(z2, z0, f);
-          midSky = mix(m2, m0, f);
-          horizon = mix(h2, h0, f);
-          sunColor = mix(s2, s0, f);
-        }
-
-        // Low sun drifts gently along the far horizon across the cycle
-        float sunAz = -0.35 + sin(tod * 6.2831853) * 0.22;
-        float sunEl = 0.065 + 0.035 * cos(tod * 6.2831853);
-        sunDir = normalize(vec3(sin(sunAz), sunEl, -cos(sunAz)));
-      }
-
-      float hash21(vec2 p) {
-        p = fract(p * vec2(234.34, 435.345));
-        p += dot(p, p + 34.23);
-        return fract(p.x * p.y);
-      }
-
-      float noise2(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        vec2 u = f * f * (3.0 - 2.0 * f);
-        float a = hash21(i);
-        float b = hash21(i + vec2(1.0, 0.0));
-        float c = hash21(i + vec2(0.0, 1.0));
-        float d = hash21(i + vec2(1.0, 1.0));
-        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-      }
-
-      vec3 sampleDuskSky(vec3 dir, float tod, float time, bool includeClouds) {
-        vec3 zenith, midSky, horizon, sunColor, sunDir;
-        evalDuskPalette(tod, zenith, midSky, horizon, sunColor, sunDir);
-
-        float h = clamp(dir.y, 0.0, 1.0);
-        vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.26, h));
-        col = mix(col, zenith, smoothstep(0.18, 0.85, h));
-
-        // Low sun glow + soft solar disc
-        float sunDot = max(dot(dir, sunDir), 0.0);
-        float wideGlow = pow(sunDot, 5.0) * 0.42;
-        float tightGlow = pow(sunDot, 42.0) * 0.65;
-        float sunDisc = smoothstep(0.9986, 0.9995, sunDot) * 0.95;
-        col += sunColor * (wideGlow + tightGlow + sunDisc);
-
-        // Soft high-altitude dusk cloud wisps
-        if (includeClouds && dir.y > 0.025) {
-          vec2 cloudUv = dir.xz / (dir.y + 0.16) * 1.15 + vec2(time * 0.008, -time * 0.004);
-          float n = noise2(cloudUv * 1.6) * 0.6 + noise2(cloudUv * 3.4 + 4.1) * 0.4;
-          float wisp = smoothstep(0.52, 0.86, n) * smoothstep(0.025, 0.22, dir.y) * (1.0 - smoothstep(0.45, 0.9, dir.y));
-          vec3 cloudTint = mix(horizon * 0.95, zenith * 0.75, 0.45);
-          col = mix(col, cloudTint, wisp * 0.24);
-        }
-
-        // Gentle atmospheric mist right at the horizon band
-        float mist = exp(-abs(dir.y) * 14.0);
-        col = mix(col, mix(horizon, sunColor, 0.25), mist * 0.22);
-        return col;
-      }
-    `;
-
-    function computeHorizonFogColor(tod) {
-      // Mirrors the GLSL horizon color in JS for cohesive fog across silhouettes
-      const phase = ((tod % 1) + 1) % 1 * 3.0;
-      const i0 = Math.floor(phase);
-      const f = phase - i0;
-      const s = f * f * (3 - 2 * f);
-      const hColors = [
-        [0.86, 0.56, 0.34],
-        [0.74, 0.38, 0.43],
-        [0.29, 0.42, 0.61],
-      ];
-      const a = hColors[i0 % 3];
-      const b = hColors[(i0 + 1) % 3];
-      return new THREE.Color(lerp(a[0], b[0], s), lerp(a[1], b[1], s), lerp(a[2], b[2], s));
-    }
-
-    function getPhaseLabel(tod) {
-      const p = ((tod % 1) + 1) % 1;
-      if (p < 0.24 || p > 0.88) return 'Amber Dusk';
-      if (p < 0.58) return 'Violet Twilight';
-      return 'Blue Hour';
-    }
-
-    function createSkyDome(sharedUniforms) {
-      const geom = new THREE.SphereGeometry(CONFIG.SKY_RADIUS, CONFIG.SKY_W_SEGS, CONFIG.SKY_H_SEGS);
-      const mat = new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        depthTest: false,
-        uniforms: sharedUniforms,
-        vertexShader: /* glsl */ `
-          varying vec3 vWorldDir;
-          void main() {
-            vec4 worldPos = modelMatrix * vec4(position, 1.0);
-            vWorldDir = worldPos.xyz;
-            gl_Position = projectionMatrix * viewMatrix * worldPos;
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          varying vec3 vWorldDir;
-          ${SKY_GLSL_COMMON}
-          void main() {
-            vec3 dir = normalize(vWorldDir);
-            vec3 col = sampleDuskSky(dir, uTimeOfDay, uTime, true);
-            gl_FragColor = vec4(col, 1.0);
-          }
-        `,
-      });
-      const mesh = new THREE.Mesh(geom, mat);
-      mesh.renderOrder = 0;
-      mesh.frustumCulled = false;
-      return mesh;
-    }
-
-    function createLakeSurface(sharedUniforms) {
-      const geom = new THREE.CircleGeometry(CONFIG.HORIZON_RADIUS + 4, CONFIG.LAKE_SEGS);
-      geom.rotateX(-Math.PI / 2);
-
-      const mat = new THREE.ShaderMaterial({
-        depthWrite: true,
-        depthTest: true,
-        uniforms: sharedUniforms,
-        vertexShader: /* glsl */ `
-          varying vec3 vWorldPos;
-          void main() {
-            vec4 worldPos = modelMatrix * vec4(position, 1.0);
-            vWorldPos = worldPos.xyz;
-            gl_Position = projectionMatrix * viewMatrix * worldPos;
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          varying vec3 vWorldPos;
-          ${SKY_GLSL_COMMON}
-
-          void main() {
-            vec3 toEye = normalize(cameraPosition - vWorldPos);
-            float dist = length(cameraPosition - vWorldPos);
-
-            // Subtle multi-directional breeze ripples that soften toward the horizon
-            float nearFade = 1.0 - smoothstep(18.0, 145.0, dist);
-            vec2 p = vWorldPos.xz;
-            float w1 = sin(p.x * 0.44 + uTime * 0.85) * cos(p.y * 0.60 - uTime * 0.62);
-            float w2 = sin((p.x + p.y) * 0.98 - uTime * 1.15) * 0.55;
-            vec3 normal = normalize(vec3(
-              (w1 * 0.014 + w2 * 0.009) * nearFade,
-              1.0,
-              (w1 * 0.017 - w2 * 0.011) * nearFade
-            ));
-
-            vec3 reflDir = reflect(-toEye, normal);
-            reflDir.y = max(reflDir.y, 0.004);
-
-            vec3 zenith, midSky, horizon, sunColor, sunDir;
-            evalDuskPalette(uTimeOfDay, zenith, midSky, horizon, sunColor, sunDir);
-
-            float rh = clamp(reflDir.y, 0.0, 1.0);
-            vec3 skyRefl = mix(horizon, midSky, smoothstep(0.0, 0.26, rh));
-            skyRefl = mix(skyRefl, zenith, smoothstep(0.18, 0.85, rh));
-            float rSunDot = max(dot(reflDir, sunDir), 0.0);
-            skyRefl += sunColor * (pow(rSunDot, 5.0) * 0.42 + pow(rSunDot, 42.0) * 0.65);
-            skyRefl = mix(skyRefl, mix(horizon, sunColor, 0.25), exp(-abs(reflDir.y) * 14.0) * 0.22);
-
-            // Deep water body tint absorbs part of the sky light at steeper viewing angles
-            float ndotv = clamp(dot(normal, toEye), 0.0, 1.0);
-            float fresnel = mix(0.28, 0.96, pow(1.0 - ndotv, 4.0));
-            vec3 deepWater = uFogColor * 0.18 + vec3(0.015, 0.022, 0.042);
-
-            vec3 col = mix(deepWater, skyRefl * 0.90, fresnel);
-
-            // Soft shimmering sun path across the rippled lake
-            vec3 halfVec = normalize(sunDir + toEye);
-            float spec = pow(max(dot(normal, halfVec), 0.0), 140.0);
-            col += sunColor * spec * 0.55;
-
-            // Blend seamlessly into horizon fog
-            float fogFactor = smoothstep(75.0, 158.0, dist);
-            col = mix(col, uFogColor * 0.92, fogFactor * 0.65);
-
-            gl_FragColor = vec4(col, 1.0);
-          }
-        `,
-      });
-      const mesh = new THREE.Mesh(geom, mat);
-      mesh.renderOrder = 1;
-      return mesh;
-    }
-
-    function createHorizonEnvironment(sharedUniforms) {
-      const group = new THREE.Group();
-      const rand = mulberry32(4207);
-
-      // 1. Distant treeline silhouette ring along the far shore
-      const segs = CONFIG.TREELINE_SEGMENTS;
-      const positions = [];
-      const uvs = [];
-      const indices = [];
-
-      for (let i = 0; i <= segs; i++) {
-        const angle = (i / segs) * Math.PI * 2;
-        const r = CONFIG.HORIZON_RADIUS - 2.0 + Math.sin(angle * 7.0) * 1.5;
-        const x = Math.cos(angle) * r;
-        const z = Math.sin(angle) * r;
-
-        // Rounded, layered woodland canopy profile without spiky polygon triangles
-        const crownA = Math.pow(Math.abs(Math.sin(angle * 19.0 + 0.3)), 0.65) * 1.45;
-        const crownB = Math.pow(Math.abs(Math.sin(angle * 47.0 + 1.4)), 0.65) * 1.05;
-        const crownC = Math.pow(Math.abs(Math.cos(angle * 113.0)), 0.7) * 0.65;
-        const canopy = 0.75 + crownA + crownB + crownC + rand() * 0.35;
-
-        const baseIdx = i * 2;
-        positions.push(x, -0.2, z);
-        positions.push(x, canopy, z);
-        uvs.push(i / segs, 0, i / segs, 1);
-
-        if (i < segs) {
-          indices.push(baseIdx, baseIdx + 2, baseIdx + 1);
-          indices.push(baseIdx + 1, baseIdx + 2, baseIdx + 3);
-        }
-      }
-
-      const treeGeom = new THREE.BufferGeometry();
-      treeGeom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      treeGeom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      treeGeom.setIndex(indices);
-
-      const treeMat = new THREE.ShaderMaterial({
-        side: THREE.DoubleSide,
-        uniforms: sharedUniforms,
-        vertexShader: /* glsl */ `
-          varying float vDist;
-          varying float vY;
-          void main() {
-            vec4 wp = modelMatrix * vec4(position, 1.0);
-            vDist = length(cameraPosition - wp.xyz);
-            vY = wp.y;
-            gl_Position = projectionMatrix * viewMatrix * wp;
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          uniform vec3 uFogColor;
-          varying float vDist;
-          varying float vY;
-          void main() {
-            vec3 silhouette = vec3(0.035, 0.032, 0.055);
-            float mist = smoothstep(95.0, 220.0, vDist) * 0.58;
-            vec3 col = mix(silhouette, uFogColor * 0.72, mist);
-            gl_FragColor = vec4(col, 1.0);
-          }
-        `,
-      });
-
-      const treeline = new THREE.Mesh(treeGeom, treeMat);
-      treeline.renderOrder = 3;
-      group.add(treeline);
-
-      // Soft mirrored treeline reflection below water surface
-      const treeReflMat = new THREE.ShaderMaterial({
-        side: THREE.DoubleSide,
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-        uniforms: sharedUniforms,
-        vertexShader: /* glsl */ `
-          varying float vY;
-          void main() {
-            vec4 wp = modelMatrix * vec4(position, 1.0);
-            wp.y = -wp.y * 0.85;
-            vY = -wp.y;
-            gl_Position = projectionMatrix * viewMatrix * wp;
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          uniform vec3 uFogColor;
-          varying float vY;
-          void main() {
-            float fade = clamp(1.0 - vY * 0.16, 0.0, 1.0);
-            vec3 col = mix(vec3(0.04, 0.04, 0.06), uFogColor * 0.45, 0.45);
-            gl_FragColor = vec4(col, 0.34 * fade);
-          }
-        `,
-      });
-      const treeRefl = new THREE.Mesh(treeGeom, treeReflMat);
-      treeRefl.renderOrder = 2;
-      group.add(treeRefl);
-
-      // 2. Delicate shoreline reed blades clustered along mid-distant perimeter for scale
-      const reedBlade = new THREE.BufferGeometry();
-      reedBlade.setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute([
-          -0.06, -0.2, 0,
-           0.06, -0.2, 0,
-           0.01,  2.6, 0.14,
-          -0.01,  2.6, 0.14,
-        ], 3)
-      );
-      reedBlade.setIndex([0, 1, 2, 0, 2, 3]);
-
-      const reedTotal = CONFIG.REED_CLUSTERS * 18;
-      const reedMat = new THREE.ShaderMaterial({
-        side: THREE.DoubleSide,
-        uniforms: sharedUniforms,
-        vertexShader: /* glsl */ `
-          uniform float uTime;
-          varying float vDist;
-          void main() {
-            vec4 wp = instanceMatrix * vec4(position, 1.0);
-            float tipFactor = clamp(position.y / 2.6, 0.0, 1.0);
-            float sway = sin(uTime * 1.15 + wp.x * 0.35 + wp.z * 0.25) * 0.16 * tipFactor * tipFactor;
-            wp.x += sway;
-            vDist = length(cameraPosition - wp.xyz);
-            gl_Position = projectionMatrix * viewMatrix * wp;
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          uniform vec3 uFogColor;
-          varying float vDist;
-          void main() {
-            vec3 base = vec3(0.03, 0.03, 0.048);
-            float mist = smoothstep(85.0, 195.0, vDist) * 0.55;
-            gl_FragColor = vec4(mix(base, uFogColor * 0.68, mist), 1.0);
-          }
-        `,
-      });
-
-      const reeds = new THREE.InstancedMesh(reedBlade, reedMat, reedTotal);
-      reeds.renderOrder = 3;
-      const dummy = new THREE.Object3D();
-      let idx = 0;
-
-      for (let c = 0; c < CONFIG.REED_CLUSTERS; c++) {
-        const clusterAngle = (c / CONFIG.REED_CLUSTERS) * Math.PI * 2 + rand() * 0.14;
-        // Anchor reeds along the far shallow shoreline so they never float in mid-lake
-        const clusterDist = 142 + rand() * 12;
-        const cx = Math.cos(clusterAngle) * clusterDist;
-        const cz = Math.sin(clusterAngle) * clusterDist;
-
-        for (let b = 0; b < 18; b++) {
-          dummy.position.set(cx + (rand() - 0.5) * 5.2, 0, cz + (rand() - 0.5) * 5.2);
-          dummy.rotation.set((rand() - 0.5) * 0.22, rand() * Math.PI * 2, (rand() - 0.5) * 0.22);
-          const sc = 0.75 + rand() * 0.85;
-          dummy.scale.set(sc, sc * (0.8 + rand() * 0.55), sc);
-          dummy.updateMatrix();
-          reeds.setMatrixAt(idx++, dummy.matrix);
-        }
-      }
-      reeds.instanceMatrix.needsUpdate = true;
-      group.add(reeds);
-
-      return group;
-    }
-
-    /* =========================================================================
-       5. RENDERING (Instanced Starlings, Mirrored Flock Reflection, Hawk)
-       ========================================================================= */
-    function buildStarlingGeometry() {
-      // Sleek starling silhouette: pointed beak (+Z), tapered tail (-Z), swept pointed wings (+/-X)
-      const verts = new Float32Array([
-        // Body spine & tail
-         0.00,  0.02,  0.26, // 0: beak
-         0.00,  0.03,  0.03, // 1: chest/back center
-         0.00,  0.01, -0.26, // 2: tail tip
-        -0.06,  0.02, -0.05, // 3: left body flank
-         0.06,  0.02, -0.05, // 4: right body flank
-        // Left wing (inner leading, tip, trailing)
-        -0.21,  0.02,  0.05, // 5: left mid leading
-        -0.43,  0.02, -0.08, // 6: left wingtip
-        -0.18,  0.01, -0.11, // 7: left trailing
-        // Right wing
-         0.21,  0.02,  0.05, // 8: right mid leading
-         0.43,  0.02, -0.08, // 9: right wingtip
-         0.18,  0.01, -0.11, // 10: right trailing
-      ]);
-
-      // Wing articulation weight: 0 = rigid body, 0.5 = mid-wing, 1.0 = wingtip
-      const wingWeights = new Float32Array([
-        0.0, 0.0, 0.0, 0.05, 0.05,
-        0.52, 1.0, 0.45,
-        0.52, 1.0, 0.45,
-      ]);
-
-      const indices = [
-        // Body diamond
-        0, 3, 1,
-        0, 1, 4,
-        1, 3, 2,
-        1, 2, 4,
-        // Left wing
-        1, 5, 3,
-        3, 5, 7,
-        5, 6, 7,
-        // Right wing
-        1, 4, 8,
-        4, 10, 8,
-        8, 10, 9,
-      ];
-
-      const geom = new THREE.InstancedBufferGeometry();
-      geom.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-      geom.setAttribute('aWing', new THREE.BufferAttribute(wingWeights, 1));
-      geom.setIndex(indices);
-      return geom;
-    }
-
-    const BIRD_TRANSFORM_GLSL = /* glsl */ `
-      attribute float aWing;
-      attribute vec3 aPos;
-      attribute vec3 aVel;
-      attribute vec2 aState;
-      attribute vec2 aSeed;
-
-      vec3 computeBirdWorldPos(out float distToCam, out float speedNorm) {
-        vec3 fwd = normalize(aVel + vec3(0.0, 0.0, 1e-4));
-        vec3 upRef = abs(fwd.y) > 0.97 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-        vec3 right0 = normalize(cross(upRef, fwd));
-        vec3 up0 = cross(fwd, right0);
-
-        // Bank inward into turns
-        float bank = aState.x;
-        float cb = cos(bank);
-        float sb = sin(bank);
-        vec3 right = right0 * cb - up0 * sb;
-        vec3 up = up0 * cb + right0 * sb;
-
-        // Articulated asymmetric wing-flap
-        float flapPh = aState.y + aSeed.x;
-        float flap = sin(flapPh) * 0.62 + sin(flapPh * 2.0) * 0.14 + 0.10;
-        vec3 local = position * aSeed.y;
-        float wingLift = abs(local.x) * sin(flap) * aWing * 1.15;
-        local.y += wingLift;
-        local.x *= 1.0 - aWing * 0.22 * abs(sin(flap));
-
-        vec3 wp = aPos + right * local.x + up * local.y + fwd * local.z;
-        distToCam = length(cameraPosition - wp);
-        speedNorm = clamp((length(aVel) - 12.0) / 14.0, 0.0, 1.0);
-        return wp;
-      }
-    `;
-
-    function createFlockMeshes(sharedUniforms) {
-      const baseGeom = buildStarlingGeometry();
-
-      const posAttr = new THREE.InstancedBufferAttribute(gpuPos, 3);
-      posAttr.setUsage(THREE.DynamicDrawUsage);
-      const velAttr = new THREE.InstancedBufferAttribute(gpuVel, 3);
-      velAttr.setUsage(THREE.DynamicDrawUsage);
-      const stateAttr = new THREE.InstancedBufferAttribute(gpuState, 2);
-      stateAttr.setUsage(THREE.DynamicDrawUsage);
-      const seedAttr = new THREE.InstancedBufferAttribute(gpuSeed, 2);
-
-      baseGeom.setAttribute('aPos', posAttr);
-      baseGeom.setAttribute('aVel', velAttr);
-      baseGeom.setAttribute('aState', stateAttr);
-      baseGeom.setAttribute('aSeed', seedAttr);
-      baseGeom.instanceCount = state.birdCount;
-
-      // Main silhouette material: crisp dark starlings against bright dusk sky with gentle aerial fog
-      const mainMat = new THREE.ShaderMaterial({
-        side: THREE.DoubleSide,
-        uniforms: sharedUniforms,
-        vertexShader: /* glsl */ `
-          ${BIRD_TRANSFORM_GLSL}
-          varying float vDist;
-          varying float vAlt;
-          varying float vPanicHint;
-          void main() {
-            float d, spd;
-            vec3 wp = computeBirdWorldPos(d, spd);
-            vDist = d;
-            vAlt = wp.y;
-            vPanicHint = spd;
-            gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          uniform vec3 uFogColor;
-          varying float vDist;
-          varying float vAlt;
-          varying float vPanicHint;
-          void main() {
-            // Deep charcoal-indigo silhouette; subtly darker when compressed/panicking
-            vec3 birdCol = mix(vec3(0.032, 0.028, 0.044), vec3(0.015, 0.012, 0.022), vPanicHint);
-            float fog = smoothstep(55.0, 175.0, vDist) * 0.42;
-            vec3 col = mix(birdCol, uFogColor * 0.85, fog);
-            gl_FragColor = vec4(col, 1.0);
-          }
-        `,
-      });
-
-      const flockMesh = new THREE.Mesh(baseGeom, mainMat);
-      flockMesh.frustumCulled = false;
-      flockMesh.renderOrder = 4;
-
-      // Mirrored reflection mesh: shares the exact same GPU buffers with zero extra uploads
-      const reflGeom = new THREE.InstancedBufferGeometry();
-      reflGeom.setAttribute('position', baseGeom.getAttribute('position'));
-      reflGeom.setAttribute('aWing', baseGeom.getAttribute('aWing'));
-      reflGeom.setIndex(baseGeom.getIndex());
-      reflGeom.setAttribute('aPos', posAttr);
-      reflGeom.setAttribute('aVel', velAttr);
-      reflGeom.setAttribute('aState', stateAttr);
-      reflGeom.setAttribute('aSeed', seedAttr);
-      reflGeom.instanceCount = state.birdCount;
-
-      const reflMat = new THREE.ShaderMaterial({
-        side: THREE.DoubleSide,
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-        uniforms: sharedUniforms,
-        vertexShader: /* glsl */ `
-          uniform float uTime;
-          ${BIRD_TRANSFORM_GLSL}
-          varying float vHeight;
-          varying float vDist;
-          void main() {
-            float d, spd;
-            vec3 wp = computeBirdWorldPos(d, spd);
-            vHeight = wp.y;
-            vDist = d;
-
-            // Mirror across lake plane y = 0 with subtle horizontal wave dispersion
-            float waveDisp = sin(wp.z * 0.65 + uTime * 1.5) * cos(wp.x * 0.4 - uTime * 1.1);
-            wp.x += waveDisp * clamp(wp.y * 0.028, 0.02, 0.75);
-            wp.z += sin(wp.x * 0.5 + uTime * 1.2) * clamp(wp.y * 0.018, 0.01, 0.45);
-            wp.y = -wp.y;
-
-            gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          uniform vec3 uFogColor;
-          varying float vHeight;
-          varying float vDist;
-          void main() {
-            if (vHeight <= 0.1) discard;
-            // Reflections fade softly as altitude above the water increases
-            float altFade = exp(-vHeight * 0.036);
-            float distFade = 1.0 - smoothstep(80.0, 154.0, vDist);
-            float alpha = clamp(altFade * distFade * 0.52, 0.0, 0.52);
-            vec3 reflCol = mix(vec3(0.025, 0.026, 0.042), uFogColor * 0.36, 0.3);
-            gl_FragColor = vec4(reflCol, alpha);
-          }
-        `,
-      });
-
-      const reflMesh = new THREE.Mesh(reflGeom, reflMat);
-      reflMesh.frustumCulled = false;
-      reflMesh.renderOrder = 2;
-
-      return { flockMesh, reflMesh, baseGeom, reflGeom, posAttr, velAttr, stateAttr };
-    }
-
-    function createHawkVisuals(sharedUniforms) {
-      // Distinct, broader raptor silhouette (~3.6x wingspan of a starling, slotted wingtips, fanned tail)
-      const verts = new Float32Array([
-        // Body & fanned tail
-         0.00,  0.08,  1.15, // 0: hooked beak
-         0.00,  0.12,  0.22, // 1: chest/shoulders
-        -0.22,  0.06, -0.25, // 2: left body
-         0.22,  0.06, -0.25, // 3: right body
-        -0.34,  0.02, -1.18, // 4: left tail fan
-         0.00,  0.04, -1.26, // 5: center tail tip
-         0.34,  0.02, -1.18, // 6: right tail fan
-        // Left broad slotted wing
-        -0.95,  0.10,  0.34, // 7: left wrist
-        -1.92,  0.08, -0.14, // 8: left tip front
-        -1.84,  0.05, -0.48, // 9: left tip rear
-        -0.88,  0.04, -0.44, // 10: left trailing inner
-        // Right broad slotted wing
-         0.95,  0.10,  0.34, // 11: right wrist
-         1.92,  0.08, -0.14, // 12: right tip front
-         1.84,  0.05, -0.48, // 13: right tip rear
-         0.88,  0.04, -0.44, // 14: right trailing inner
-      ]);
-
-      const wingWeights = new Float32Array([
-        0, 0, 0.05, 0.05, 0, 0, 0,
-        0.5, 1.0, 1.0, 0.45,
-        0.5, 1.0, 1.0, 0.45,
-      ]);
-
-      const indices = [
-        // Body & tail
-        0, 2, 1,  0, 1, 3,
-        1, 2, 5,  1, 5, 3,
-        2, 4, 5,  3, 5, 6,
-        // Left wing
-        1, 7, 2,  2, 7, 10,  7, 8, 10,  8, 9, 10,
-        // Right wing
-        1, 3, 11,  3, 14, 11,  11, 14, 12,  12, 14, 13,
-      ];
-
-      const geom = new THREE.BufferGeometry();
-      geom.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-      geom.setAttribute('aWing', new THREE.BufferAttribute(wingWeights, 1));
-      geom.setIndex(indices);
-
-      const hawkUniforms = {
-        uFlapPhase: { value: 0 },
-        uPresence: { value: 0 },
-        uFogColor: sharedUniforms.uFogColor,
-      };
-
-      const hawkMat = new THREE.ShaderMaterial({
-        side: THREE.DoubleSide,
-        transparent: true,
-        uniforms: hawkUniforms,
-        vertexShader: /* glsl */ `
-          attribute float aWing;
-          uniform float uFlapPhase;
-          varying float vDist;
-          void main() {
-            vec3 p = position;
-            float flap = sin(uFlapPhase) * 0.55 + 0.08;
-            p.y += abs(p.x) * sin(flap) * aWing * 0.68;
-            p.x *= 1.0 - aWing * 0.16 * abs(sin(flap));
-            vec4 wp = modelMatrix * vec4(p, 1.0);
-            vDist = length(cameraPosition - wp.xyz);
-            gl_Position = projectionMatrix * viewMatrix * wp;
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          uniform float uPresence;
-          uniform vec3 uFogColor;
-          varying float vDist;
-          void main() {
-            vec3 col = mix(vec3(0.055, 0.035, 0.03), uFogColor * 0.8, smoothstep(70.0, 180.0, vDist) * 0.4);
-            gl_FragColor = vec4(col, uPresence);
-          }
-        `,
-      });
-
-      const hawkMesh = new THREE.Mesh(geom, hawkMat);
-      hawkMesh.renderOrder = 4;
-      hawkMesh.visible = false;
-
-      const hawkReflMat = new THREE.ShaderMaterial({
-        side: THREE.DoubleSide,
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-        uniforms: hawkUniforms,
-        vertexShader: /* glsl */ `
-          attribute float aWing;
-          uniform float uFlapPhase;
-          varying float vHeight;
-          void main() {
-            vec3 p = position;
-            float flap = sin(uFlapPhase) * 0.55 + 0.08;
-            p.y += abs(p.x) * sin(flap) * aWing * 0.68;
-            vec4 wp = modelMatrix * vec4(p, 1.0);
-            vHeight = wp.y;
-            wp.y = -wp.y;
-            gl_Position = projectionMatrix * viewMatrix * wp;
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          uniform float uPresence;
-          varying float vHeight;
-          void main() {
-            if (vHeight <= 0.1) discard;
-            float alpha = uPresence * exp(-vHeight * 0.04) * 0.36;
-            gl_FragColor = vec4(0.03, 0.03, 0.05, alpha);
-          }
-        `,
-      });
-
-      const hawkReflMesh = new THREE.Mesh(geom, hawkReflMat);
-      hawkReflMesh.renderOrder = 2;
-      hawkReflMesh.visible = false;
-
-      return { hawkMesh, hawkReflMesh, hawkUniforms };
-    }
-
-    /* =========================================================================
-       6. AUDIO (Optional Web Audio Dusk Wind & Lake Ambience, Off by Default)
-       ========================================================================= */
-    const ambience = {
-      ctx: null,
-      masterGain: null,
-      started: false,
-
-      init() {
-        if (this.ctx) return;
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-
-        const ctx = new AudioCtx();
-        const master = ctx.createGain();
-        master.gain.value = 0.0;
-        master.connect(ctx.destination);
-
-        // 2-second seamless brown/pink noise buffer for soft wind and lake lapping
-        const sampleRate = ctx.sampleRate;
-        const len = sampleRate * 2;
-        const buf = ctx.createBuffer(1, len, sampleRate);
-        const data = buf.getChannelData(0);
-        let lastOut = 0;
-        for (let i = 0; i < len; i++) {
-          const white = Math.random() * 2 - 1;
-          lastOut = (lastOut + 0.035 * white) / 1.035;
-          data[i] = lastOut * 2.8;
-        }
-
-        // Layer 1: Gentle high-air dusk wind
-        const windSrc = ctx.createBufferSource();
-        windSrc.buffer = buf;
-        windSrc.loop = true;
-
-        const windFilter = ctx.createBiquadFilter();
-        windFilter.type = 'bandpass';
-        windFilter.frequency.value = 340;
-        windFilter.Q.value = 1.2;
-
-        const windLfo = ctx.createOscillator();
-        windLfo.frequency.value = 0.11;
-        const windLfoGain = ctx.createGain();
-        windLfoGain.gain.value = 130;
-        windLfo.connect(windLfoGain);
-        windLfoGain.connect(windFilter.frequency);
-
-        const windGain = ctx.createGain();
-        windGain.gain.value = 0.38;
-
-        windSrc.connect(windFilter);
-        windFilter.connect(windGain);
-        windGain.connect(master);
-
-        // Layer 2: Soft low-passed lake water wash
-        const waterSrc = ctx.createBufferSource();
-        waterSrc.buffer = buf;
-        waterSrc.loop = true;
-
-        const waterFilter = ctx.createBiquadFilter();
-        waterFilter.type = 'lowpass';
-        waterFilter.frequency.value = 180;
-
-        const waterLfo = ctx.createOscillator();
-        waterLfo.frequency.value = 0.19;
-        const waterLfoGain = ctx.createGain();
-        waterLfoGain.gain.value = 0.12;
-        const waterGain = ctx.createGain();
-        waterGain.gain.value = 0.24;
-        waterLfo.connect(waterLfoGain);
-        waterLfoGain.connect(waterGain.gain);
-
-        waterSrc.connect(waterFilter);
-        waterFilter.connect(waterGain);
-        waterGain.connect(master);
-
-        windSrc.start();
-        waterSrc.start();
-        windLfo.start();
-        waterLfo.start();
-
-        this.ctx = ctx;
-        this.masterGain = master;
-        this.started = true;
-      },
-
-      setEnabled(enabled) {
-        if (enabled && !this.ctx) {
-          this.init();
-        }
-        if (!this.ctx || !this.masterGain) return;
-        if (enabled && this.ctx.state === 'suspended') {
-          this.ctx.resume();
-        }
-        const now = this.ctx.currentTime;
-        this.masterGain.gain.cancelScheduledValues(now);
-        this.masterGain.gain.setTargetAtTime(enabled && !state.paused ? 0.42 : 0.0, now, 0.35);
-      },
-    };
-
-    /* =========================================================================
-       7. RENDERER & SCENE SETUP
-       ========================================================================= */
-    const host = document.getElementById('canvas-host');
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !IS_MOBILE,
-      powerPreference: 'high-performance',
+    // CONFIG
+    const CONFIG = Object.freeze({
+      desktopBirds: 6000,
+      mobileBirds: 3000,
+      mobileWidth: 700,
+      hashSize: 8,
+      neighborLimit: 28,
+      duskSeconds: 90,
+      hawkHeight: 11,
+      pixelRatioCap: 2
     });
-    let currentDprCap = CONFIG.MAX_DPR;
-    const getTargetDpr = () => Math.min(window.devicePixelRatio || 1, currentDprCap);
-    renderer.setPixelRatio(getTargetDpr());
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    const isMobile = matchMedia(`(max-width: ${CONFIG.mobileWidth}px), (pointer: coarse)`).matches;
+    let birdCount = isMobile ? CONFIG.mobileBirds : CONFIG.desktopBirds;
+    let tightness = 0.58;
+    let speedScale = 1;
+    let manualTime = null;
+
+    // RENDERING
+    const sceneHost = document.querySelector('#scene');
+    const renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, CONFIG.pixelRatioCap));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
-    host.appendChild(renderer.domElement);
+    sceneHost.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const getResponsiveFov = (w, h) => {
-      const aspect = w / Math.max(h, 1);
-      return aspect < 1.0 ? clamp(50 / Math.pow(aspect, 0.42), 50, 74) : 50;
-    };
-    const camera = new THREE.PerspectiveCamera(
-      getResponsiveFov(window.innerWidth, window.innerHeight),
-      window.innerWidth / window.innerHeight,
-      0.5,
-      900
+    const camera = new THREE.PerspectiveCamera(isMobile ? 48 : 42, innerWidth / innerHeight, 0.1, 260);
+    camera.position.set(0, 18, 48);
+
+    let targetOrbit = 0;
+    let orbitAngle = 0.08;
+    let cameraPitch = 0.34;
+    let pointerOrbit = false;
+    let lastOrbitX = 0;
+    let lastOrbitY = 0;
+    let activePointers = new Map();
+
+    // ENVIRONMENT
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(180, 32, 18),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          uTime: { value: 0 },
+          uManual: { value: -1 }
+        },
+        vertexShader: `
+          varying vec3 vWorld;
+          void main() {
+            vec4 world = modelMatrix * vec4(position, 1.0);
+            vWorld = world.xyz;
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }`,
+        fragmentShader: `
+          varying vec3 vWorld;
+          uniform float uTime;
+          uniform float uManual;
+          vec3 palette(float t) {
+            vec3 amber = vec3(0.78, 0.43, 0.25);
+            vec3 violet = vec3(0.25, 0.22, 0.42);
+            vec3 blue = vec3(0.055, 0.095, 0.18);
+            vec3 a = mix(amber, violet, smoothstep(0.0, 0.5, t));
+            return mix(a, blue, smoothstep(0.48, 1.0, t));
+          }
+          void main() {
+            float autoT = (sin(uTime * 6.283185 / 90.0 - 1.3) * 0.5 + 0.5);
+            float t = uManual >= 0.0 ? uManual : autoT;
+            vec3 h = normalize(vWorld);
+            float skyMix = smoothstep(-0.18, 0.82, h.y);
+            vec3 col = mix(palette(t) * 0.78, vec3(0.09,0.12,0.20), skyMix);
+            float sun = pow(max(dot(normalize(vec3(-0.48,0.16,-0.82)), h), 0.0), 180.0);
+            col += vec3(1.0,0.64,0.38) * sun * 2.2;
+            gl_FragColor = vec4(col, 1.0);
+          }`
+      })
     );
+    scene.add(sky);
 
-    const sharedUniforms = {
-      uTimeOfDay: { value: state.timeOfDay },
-      uTime: { value: 0 },
-      uFogColor: { value: computeHorizonFogColor(state.timeOfDay) },
+    const lake = new THREE.Mesh(
+      new THREE.PlaneGeometry(300, 300, isMobile ? 24 : 48, isMobile ? 24 : 48),
+      new THREE.ShaderMaterial({
+        transparent: false,
+        uniforms: { uTime: { value: 0 }, uManual: { value: -1 } },
+        vertexShader: `
+          uniform float uTime;
+          varying vec3 vWorld;
+          varying vec2 vUv;
+          void main() {
+            vec3 p = position;
+            p.z += sin(p.x * 0.42 + uTime * 0.6) * 0.035 + sin(p.y * 0.55 + uTime * 0.42) * 0.025;
+            vec4 world = modelMatrix * vec4(p, 1.0);
+            vWorld = world.xyz;
+            vUv = uv;
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }`,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uManual;
+          varying vec3 vWorld;
+          varying vec2 vUv;
+          void main() {
+            float t = uManual >= 0.0 ? uManual : (sin(uTime * 6.283185 / 90.0 - 1.3) * 0.5 + 0.5);
+            vec3 dusk = mix(vec3(0.28,0.22,0.25), vec3(0.045,0.075,0.13), t);
+            float ripple = sin(vUv.x * 75.0 + uTime * 0.7) * sin(vUv.y * 58.0 - uTime * 0.45);
+            vec3 col = dusk + ripple * 0.006;
+            gl_FragColor = vec4(col, 1.0);
+          }`
+      })
+    );
+    lake.rotation.x = -Math.PI / 2;
+    lake.position.y = 0;
+    scene.add(lake);
+
+    // Add a distant reed silhouette layer.
+    const treeline = new THREE.Group();
+    const reedMat = new THREE.MeshBasicMaterial({ color: 0x10151a });
+    for (let i = 0; i < (isMobile ? 36 : 58); i++) {
+      const w = 0.3 + (i * 17 % 11) * 0.025;
+      const h = 1.4 + (i * 29 % 13) * 0.12;
+      const reed = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.18, w, h, 5), reedMat);
+      reed.position.set(-60 + i * (120 / (isMobile ? 35 : 57)), h * 0.5, -58 - (i % 5) * 0.8);
+      treeline.add(reed);
+    }
+    scene.add(treeline);
+
+    // Fog and low sun.
+    scene.fog = new THREE.FogExp2(0x2a3041, 0.0082);
+    const sun = new THREE.Mesh(
+      new THREE.SphereGeometry(2.2, 16, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffb27a, fog: false })
+    );
+    sun.position.set(-76, 22, -92);
+    scene.add(sun);
+
+    // SIMULATION
+    const birds = {
+      pos: new Float32Array(birdCount * 3),
+      vel: new Float32Array(birdCount * 3),
+      size: new Float32Array(birdCount),
+      phase: new Float32Array(birdCount)
     };
+    const attractor = new THREE.Vector3();
+    const tmpA = new THREE.Vector3();
+    const tmpB = new THREE.Vector3();
+    const tmpC = new THREE.Vector3();
 
-    scene.add(createSkyDome(sharedUniforms));
-    scene.add(createLakeSurface(sharedUniforms));
-    scene.add(createHorizonEnvironment(sharedUniforms));
-
-    const { flockMesh, reflMesh, baseGeom, reflGeom, posAttr, velAttr, stateAttr } = createFlockMeshes(sharedUniforms);
-    scene.add(reflMesh);
-    scene.add(flockMesh);
-
-    const { hawkMesh, hawkReflMesh, hawkUniforms } = createHawkVisuals(sharedUniforms);
-    scene.add(hawkReflMesh);
-    scene.add(hawkMesh);
-
-    initFlock();
-
-    function updateCamera(dt) {
-      // Gentle autonomous orbital drift when the visitor isn't actively orbiting
-      if (!input.isOrbiting) {
-        state.targetAzimuth += dt * CONFIG.CAM_DRIFT_SPEED;
+    function resetBirds(count = birdCount) {
+      for (let i = 0; i < count; i++) {
+        const band = i / count;
+        const angle = i * 2.399963229728653;
+        const radius = 8 + 12 * Math.sqrt(band);
+        const ix = i * 3;
+        birds.pos[ix] = Math.cos(angle) * radius;
+        birds.pos[ix + 1] = 9 + Math.sin(band * Math.PI * 5) * 5 + (i % 17) * 0.14;
+        birds.pos[ix + 2] = Math.sin(angle) * radius * 0.62 - 4;
+        birds.vel[ix] = Math.cos(angle + 1.5) * 3.2;
+        birds.vel[ix + 1] = (Math.random() - 0.5) * 1.4;
+        birds.vel[ix + 2] = Math.sin(angle + 1.5) * 3.2;
+        birds.size[i] = 0.75 + Math.random() * 0.38;
+        birds.phase[i] = Math.random() * Math.PI * 2;
       }
-
-      const smooth = Math.min(1.0, dt * 6.5);
-      state.azimuth = lerp(state.azimuth, state.targetAzimuth, smooth);
-      state.elevation = lerp(state.elevation, state.targetElevation, smooth);
-      state.distance = lerp(state.distance, state.targetDistance, smooth);
-
-      // Blend target between the flock centroid and the horizon so sky & lake reflection stay balanced
-      const desiredTargetY = clamp(state.centroid.y * 0.38 + 2.2, 8.5, 15.0);
-      state.camTarget.x = lerp(state.camTarget.x, state.centroid.x * 0.65, Math.min(1.0, dt * 1.8));
-      state.camTarget.y = lerp(state.camTarget.y, desiredTargetY, Math.min(1.0, dt * 1.8));
-      state.camTarget.z = lerp(state.camTarget.z, state.centroid.z * 0.65, Math.min(1.0, dt * 1.8));
-
-      const cosEl = Math.cos(state.elevation);
-      let camX = state.camTarget.x + Math.sin(state.azimuth) * cosEl * state.distance;
-      let camY = state.camTarget.y + Math.sin(state.elevation) * state.distance;
-      let camZ = state.camTarget.z + Math.cos(state.azimuth) * cosEl * state.distance;
-
-      // Never clip into the lake or drift outside the shoreline
-      camY = Math.max(CONFIG.CAM_MIN_Y, camY);
-      const camHoriz = Math.hypot(camX, camZ);
-      if (camHoriz > CONFIG.HORIZON_RADIUS - 14) {
-        const s = (CONFIG.HORIZON_RADIUS - 14) / camHoriz;
-        camX *= s;
-        camZ *= s;
-      }
-
-      camera.position.set(camX, camY, camZ);
-      camera.lookAt(state.camTarget);
     }
+    resetBirds();
 
-    function syncHawkTransform() {
-      const visible = state.hawkPresence > 0.01;
-      hawkMesh.visible = visible;
-      hawkReflMesh.visible = visible;
-      if (!visible) return;
+    // Two wing meshes plus a body are instanced; only 3 draw calls render thousands of birds.
+    const bodyGeometry = new THREE.CylinderGeometry(0.025, 0.065, 0.42, 5);
+    bodyGeometry.rotateX(Math.PI / 2);
+    const wingGeometry = new THREE.BufferGeometry();
+    wingGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
+      0, 0.015, 0.08,
+      0.38, 0.015, -0.02,
+      0.03, 0.015, -0.13
+    ], 3));
+    wingGeometry.setIndex([0, 1, 2]);
+    wingGeometry.computeVertexNormals();
+    const birdMaterial = new THREE.MeshBasicMaterial({ color: 0x11131a, side: THREE.DoubleSide });
+    const bodyMesh = new THREE.InstancedMesh(bodyGeometry, birdMaterial, birdCount);
+    const leftWingMesh = new THREE.InstancedMesh(wingGeometry, birdMaterial, birdCount);
+    const rightWingGeometry = wingGeometry.clone();
+    rightWingGeometry.scale(-1, 1, 1);
+    const rightWingMesh = new THREE.InstancedMesh(rightWingGeometry, birdMaterial, birdCount);
+    scene.add(bodyMesh, leftWingMesh, rightWingMesh);
 
-      hawkUniforms.uPresence.value = state.hawkPresence;
-      hawkUniforms.uFlapPhase.value = state.hawkFlapPhase;
+    const reflectionBody = new THREE.InstancedMesh(bodyGeometry, new THREE.MeshBasicMaterial({
+      color: 0x1b2330, transparent: true, opacity: 0.22, depthWrite: false
+    }), birdCount);
+    const reflectionLeft = new THREE.InstancedMesh(wingGeometry, reflectionBody.material, birdCount);
+    const reflectionRight = new THREE.InstancedMesh(rightWingGeometry, reflectionBody.material, birdCount);
+    scene.add(reflectionBody, reflectionLeft, reflectionRight);
 
-      _hawkFwd.copy(state.hawkVel).normalize();
-      if (Math.abs(_hawkFwd.y) > 0.96) {
-        _hawkUpRef.set(0, 0, 1);
-      } else {
-        _hawkUpRef.set(0, 1, 0);
-      }
-      _hawkRight.crossVectors(_hawkUpRef, _hawkFwd).normalize();
-      _hawkUp.crossVectors(_hawkFwd, _hawkRight).normalize();
+    const dummy = new THREE.Object3D();
+    const wingDummy = new THREE.Object3D();
+    const qForward = new THREE.Quaternion();
+    const yAxis = new THREE.Vector3(0, 1, 0);
 
-      _hawkBankMat.makeRotationAxis(_hawkFwd, -state.hawkBank);
-      _hawkBasis.makeBasis(_hawkRight, _hawkUp, _hawkFwd);
-      _hawkBasis.premultiply(_hawkBankMat);
-
-      hawkMesh.position.copy(state.hawkPos);
-      hawkMesh.quaternion.setFromRotationMatrix(_hawkBasis);
-
-      hawkReflMesh.position.copy(state.hawkPos);
-      hawkReflMesh.quaternion.copy(hawkMesh.quaternion);
+    // SPATIAL HASH
+    const hash = new Map();
+    function hashKey(x, y, z) {
+      return `${Math.floor(x / CONFIG.hashSize)},${Math.floor(y / CONFIG.hashSize)},${Math.floor(z / CONFIG.hashSize)}`;
     }
+    function rebuildHash() {
+      hash.clear();
+      for (let i = 0; i < birdCount; i++) {
+        const ix = i * 3;
+        const key = hashKey(birds.pos[ix], birds.pos[ix + 1], birds.pos[ix + 2]);
+        let bucket = hash.get(key);
+        if (!bucket) { bucket = []; hash.set(key, bucket); }
+        bucket.push(i);
+      }
+    }
+    rebuildHash();
 
-    /* =========================================================================
-       8. INPUT (Hawk Raycast + Orbit via Right-Drag or Two-Finger Touch)
-       ========================================================================= */
+    // PREDATOR
+    const hawk = new THREE.Group();
+    const hawkMat = new THREE.MeshStandardMaterial({ color: 0x2b241f, roughness: 0.82, side: THREE.DoubleSide });
+    const hawkBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.23, 1.15, 3, 7), hawkMat);
+    hawkBody.rotation.x = Math.PI / 2;
+    hawk.add(hawkBody);
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.BufferGeometry(), hawkMat);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute([
+        0,0,0.18,  side * 2.1,0,-0.22,  side * 0.3,0,-0.85
+      ], 3));
+      geo.setIndex([0,1,2]); geo.computeVertexNormals();
+      wing.geometry = geo;
+      wing.userData.side = side;
+      hawk.add(wing);
+    }
+    hawk.visible = false;
+    scene.add(hawk);
     const raycaster = new THREE.Raycaster();
-    const pointerNdc = new THREE.Vector2();
-    const rayPlane = new THREE.Plane();
-    const rayCamDir = new THREE.Vector3();
-    const rayHit = new THREE.Vector3();
+    const hawkTarget = new THREE.Vector3();
+    let hawkActive = false;
 
-    const input = {
-      activePointers: new Map(),
-      hawkPointerId: null,
-      isOrbiting: false,
-      lastOrbitX: 0,
-      lastOrbitY: 0,
-      lastPinchDist: 0,
-    };
-
-    function updateHawkTargetFromClient(clientX, clientY) {
-      pointerNdc.x = (clientX / window.innerWidth) * 2 - 1;
-      pointerNdc.y = -(clientY / window.innerHeight) * 2 + 1;
-
-      raycaster.setFromCamera(pointerNdc, camera);
-
-      // Intersect a camera-facing plane passing through the flock centroid so any screen click hits at flock depth
-      camera.getWorldDirection(rayCamDir);
-      rayPlane.setFromNormalAndCoplanarPoint(rayCamDir, state.centroid);
-
-      if (raycaster.ray.intersectPlane(rayPlane, rayHit)) {
-        rayHit.x = clamp(rayHit.x, -75, 75);
-        rayHit.y = clamp(rayHit.y, 4.0, 52.0);
-        rayHit.z = clamp(rayHit.z, -75, 75);
-        state.hawkTarget.copy(rayHit);
-        return true;
-      }
-      return false;
-    }
-
-    function dismissHint() {
-      if (state.hintDismissed) return;
-      state.hintDismissed = true;
-      const hintEl = document.getElementById('hint');
-    birdCountInput.max = String(CONFIG.MAX_SLIDER_BIRDS);
-    if (IS_MOBILE) {
-      hintEl.textContent = 'Touch and hold to summon the hawk · Two fingers to orbit';
-    }
-      hintEl.classList.remove('visible');
-    }
-
-    const canvas = renderer.domElement;
-
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-
-    canvas.addEventListener('pointerdown', (e) => {
-      canvas.setPointerCapture(e.pointerId);
-      input.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
-
-      // Right-click or two-finger touch initiates camera orbit
-      if (e.button === 2 || input.activePointers.size >= 2) {
-        state.hawkActive = false;
-        input.hawkPointerId = null;
-        input.isOrbiting = true;
-        canvas.classList.add('orbiting');
-
-        if (input.activePointers.size >= 2) {
-          const pts = Array.from(input.activePointers.values());
-          input.lastOrbitX = (pts[0].x + pts[1].x) * 0.5;
-          input.lastOrbitY = (pts[0].y + pts[1].y) * 0.5;
-          input.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-        } else {
-          input.lastOrbitX = e.clientX;
-          input.lastOrbitY = e.clientY;
-        }
+    function updateHawk(delta, elapsed) {
+      if (!hawkActive) {
+        hawk.visible = false;
         return;
       }
-
-      // Primary pointer / single-finger hold summons the hawk
-      if (e.button === 0 && input.activePointers.size === 1) {
-        input.hawkPointerId = e.pointerId;
-        if (updateHawkTargetFromClient(e.clientX, e.clientY)) {
-          if (!state.hawkActive && state.hawkPresence < 0.08) {
-            // Spawn hawk slightly behind/above the target so it swoops convincingly into the flock
-            state.hawkPos.copy(state.hawkTarget).add(_hawkSpawnOffset);
-            state.hawkVel.copy(state.hawkTarget).sub(state.hawkPos).normalize().multiplyScalar(CONFIG.HAWK_CRUISE_SPEED);
-          }
-          state.hawkActive = true;
-          dismissHint();
-        }
+      hawk.visible = true;
+      hawk.position.lerp(hawkTarget, 1 - Math.exp(-delta * 2.8));
+      const desired = tmpA.copy(attractor).sub(hawk.position).normalize();
+      if (desired.lengthSq() > 0) {
+        qForward.setFromUnitVectors(new THREE.Vector3(0, 0, 1), desired);
+        hawk.quaternion.slerp(qForward, 1 - Math.exp(-delta * 4));
       }
-    });
-
-    canvas.addEventListener('pointermove', (e) => {
-      if (!input.activePointers.has(e.pointerId)) return;
-      input.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
-
-      if (input.isOrbiting) {
-        if (input.activePointers.size >= 2) {
-          const pts = Array.from(input.activePointers.values());
-          const midX = (pts[0].x + pts[1].x) * 0.5;
-          const midY = (pts[0].y + pts[1].y) * 0.5;
-          const pinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-
-          state.targetAzimuth -= (midX - input.lastOrbitX) * 0.0055;
-          state.targetElevation = clamp(
-            state.targetElevation + (midY - input.lastOrbitY) * 0.0045,
-            CONFIG.CAM_MIN_ELEVATION,
-            CONFIG.CAM_MAX_ELEVATION
-          );
-          if (input.lastPinchDist > 0) {
-            state.targetDistance = clamp(
-              state.targetDistance - (pinchDist - input.lastPinchDist) * 0.14,
-              CONFIG.CAM_MIN_DIST,
-              CONFIG.CAM_MAX_DIST
-            );
-          }
-
-          input.lastOrbitX = midX;
-          input.lastOrbitY = midY;
-          input.lastPinchDist = pinchDist;
-        } else {
-          state.targetAzimuth -= (e.clientX - input.lastOrbitX) * 0.0055;
-          state.targetElevation = clamp(
-            state.targetElevation + (e.clientY - input.lastOrbitY) * 0.0045,
-            CONFIG.CAM_MIN_ELEVATION,
-            CONFIG.CAM_MAX_ELEVATION
-          );
-          input.lastOrbitX = e.clientX;
-          input.lastOrbitY = e.clientY;
-        }
-      } else if (state.hawkActive && e.pointerId === input.hawkPointerId) {
-        updateHawkTargetFromClient(e.clientX, e.clientY);
-      }
-    });
-
-    function handlePointerEnd(e) {
-      input.activePointers.delete(e.pointerId);
-      if (e.pointerId === input.hawkPointerId) {
-        state.hawkActive = false;
-        input.hawkPointerId = null;
-      }
-      if (input.activePointers.size === 0 || (input.isOrbiting && input.activePointers.size < 2 && e.button === 2)) {
-        input.isOrbiting = false;
-        input.lastPinchDist = 0;
-        canvas.classList.remove('orbiting');
-      }
+      hawk.position.y = Math.max(hawk.position.y, CONFIG.hawkHeight);
+      hawk.children.forEach((child, i) => {
+        if (i > 0) child.rotation.z = Math.sin(elapsed * 5.4 + child.userData.side) * 0.28;
+      });
     }
 
-    canvas.addEventListener('pointerup', handlePointerEnd);
-    canvas.addEventListener('pointercancel', handlePointerEnd);
-
-    canvas.addEventListener(
-      'wheel',
-      (e) => {
-        e.preventDefault();
-        state.targetDistance = clamp(
-          state.targetDistance + e.deltaY * 0.04,
-          CONFIG.CAM_MIN_DIST,
-          CONFIG.CAM_MAX_DIST
-        );
-      },
-      { passive: false }
-    );
-
-    /* =========================================================================
-       9. UI & LIFECYCLE
-       ========================================================================= */
-    const panelToggle = document.getElementById('panel-toggle');
-    const controlPanel = document.getElementById('control-panel');
-    const soundToggle = document.getElementById('sound-toggle');
-    const soundLabel = document.getElementById('sound-label');
-    const soundWaves = document.getElementById('sound-waves');
-
-    const birdCountInput = document.getElementById('bird-count');
-    const birdCountVal = document.getElementById('bird-count-val');
-    const tightnessInput = document.getElementById('tightness');
-    const tightnessVal = document.getElementById('tightness-val');
-    const speedInput = document.getElementById('speed');
-    const speedVal = document.getElementById('speed-val');
-    const timeSlider = document.getElementById('time-slider');
-    const todAutoBtn = document.getElementById('tod-auto');
-    const todManualBtn = document.getElementById('tod-manual');
-    const resetBtn = document.getElementById('reset-btn');
-    const phaseLabelEl = document.getElementById('hud-phase');
-    const hintEl = document.getElementById('hint');
-    birdCountInput.max = String(CONFIG.MAX_SLIDER_BIRDS);
-    if (IS_MOBILE) {
-      hintEl.textContent = 'Touch and hold to summon the hawk · Two fingers to orbit';
+    function castHawk(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      raycaster.setFromCamera(new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      ), camera);
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -CONFIG.hawkHeight);
+      raycaster.ray.intersectPlane(plane, hawkTarget);
+      if (!hawkTarget) hawkTarget.set(0, CONFIG.hawkHeight, 0);
+      hawkTarget.y = CONFIG.hawkHeight;
+      hawkTarget.x = THREE.MathUtils.clamp(hawkTarget.x, -52, 52);
+      hawkTarget.z = THREE.MathUtils.clamp(hawkTarget.z, -42, 42);
     }
 
-    function syncControlDisplay() {
-      birdCountInput.value = String(state.birdCount);
-      birdCountVal.textContent = state.birdCount.toLocaleString();
-      tightnessInput.value = state.tightness.toFixed(2);
-      tightnessVal.textContent = state.tightness.toFixed(2);
-      speedInput.value = state.speedScale.toFixed(2);
-      speedVal.textContent = state.speedScale.toFixed(2);
-      timeSlider.value = state.timeOfDay.toFixed(3);
-      todAutoBtn.classList.toggle('active', state.autoTime);
-      todManualBtn.classList.toggle('active', !state.autoTime);
-      phaseLabelEl.textContent = getPhaseLabel(state.timeOfDay);
-    }
-
-    syncControlDisplay();
-
-    panelToggle.addEventListener('click', () => {
-      const collapsed = controlPanel.classList.toggle('collapsed');
-      panelToggle.setAttribute('aria-expanded', String(!collapsed));
-    });
-
-    soundToggle.addEventListener('click', () => {
-      state.soundEnabled = !state.soundEnabled;
-      soundToggle.setAttribute('aria-pressed', String(state.soundEnabled));
-      soundLabel.textContent = state.soundEnabled ? 'Sound on' : 'Sound';
-      soundWaves.setAttribute('opacity', state.soundEnabled ? '1' : '0.35');
-      ambience.setEnabled(state.soundEnabled);
-    });
-
-    birdCountInput.addEventListener('input', () => {
-      state.birdCount = clamp(
-        parseInt(birdCountInput.value, 10) || CONFIG.DEFAULT_BIRDS,
-        CONFIG.MIN_BIRDS,
-        CONFIG.MAX_SLIDER_BIRDS
+    // FLOCK UPDATE
+    function updateFlock(delta, elapsed) {
+      rebuildHash();
+      const neighborRadius = 10.5 - tightness * 3.1;
+      const separationRadius = 3.5 - tightness * 1.2;
+      const speedTarget = (6.0 + speedScale * 2.2) * speedScale;
+      const pathAngle = elapsed * 0.105;
+      attractor.set(
+        Math.cos(pathAngle) * 24 + Math.sin(elapsed * 0.031) * 7,
+        10 + Math.sin(elapsed * 0.16) * 4,
+        Math.sin(pathAngle * 0.72) * 17
       );
-      baseGeom.instanceCount = state.birdCount;
-      reflGeom.instanceCount = state.birdCount;
-      birdCountVal.textContent = state.birdCount.toLocaleString();
-    });
 
-    tightnessInput.addEventListener('input', () => {
-      state.tightness = parseFloat(tightnessInput.value);
-      tightnessVal.textContent = state.tightness.toFixed(2);
-    });
+      for (let i = 0; i < birdCount; i++) {
+        const ix = i * 3;
+        const px = birds.pos[ix], py = birds.pos[ix + 1], pz = birds.pos[ix + 2];
+        let cx = 0, cy = 0, cz = 0, sx = 0, sy = 0, sz = 0, ax = 0, ay = 0, az = 0, found = 0;
+        const gx = Math.floor(px / CONFIG.hashSize);
+        const gy = Math.floor(py / CONFIG.hashSize);
+        const gz = Math.floor(pz / CONFIG.hashSize);
+        for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) for (let oz = -1; oz <= 1; oz++) {
+          const bucket = hash.get(`${gx + ox},${gy + oy},${gz + oz}`);
+          if (!bucket) continue;
+          for (let b = 0; b < bucket.length && found < CONFIG.neighborLimit; b++) {
+            const j = bucket[b];
+            if (j === i) continue;
+            const jx = j * 3;
+            const dx = px - birds.pos[jx], dy = py - birds.pos[jx + 1], dz = pz - birds.pos[jx + 2];
+            const distSq = dx * dx + dy * dy + dz * dz;
+            if (distSq > neighborRadius * neighborRadius) continue;
+            found++;
+            cx += birds.pos[jx]; cy += birds.pos[jx + 1]; cz += birds.pos[jx + 2];
+            ax += birds.vel[jx]; ay += birds.vel[jx + 1]; az += birds.vel[jx + 2];
+            if (distSq < separationRadius * separationRadius) {
+              const inv = 1 / (distSq + 0.35);
+              sx += dx * inv; sy += dy * inv; sz += dz * inv;
+            }
+          }
+        }
+        if (found > 0) {
+          cx = cx / found - px; cy = cy / found - py; cz = cz / found - pz;
+          ax /= found; ay /= found; az /= found;
+          birds.vel[ix] += cx * (0.18 + tightness * 0.18) * delta;
+          birds.vel[ix + 1] += cy * (0.18 + tightness * 0.18) * delta;
+          birds.vel[ix + 2] += cz * (0.18 + tightness * 0.18) * delta;
+          birds.vel[ix] += (ax - birds.vel[ix]) * (0.32 + tightness * 0.22) * delta;
+          birds.vel[ix + 1] += (ay - birds.vel[ix + 1]) * (0.32 + tightness * 0.22) * delta;
+          birds.vel[ix + 2] += (az - birds.vel[ix + 2]) * (0.32 + tightness * 0.22) * delta;
+          birds.vel[ix] += sx * 5.1 * delta;
+          birds.vel[ix + 1] += sy * 5.1 * delta;
+          birds.vel[ix + 2] += sz * 5.1 * delta;
+        }
 
-    speedInput.addEventListener('input', () => {
-      state.speedScale = parseFloat(speedInput.value);
-      speedVal.textContent = state.speedScale.toFixed(2);
-    });
+        // Roaming attractor keeps the shape elongated rather than collapsing.
+        const tx = attractor.x - px, ty = attractor.y - py, tz = attractor.z - pz;
+        const dist = Math.sqrt(tx * tx + ty * ty + tz * tz) + 0.001;
+        const attractWeight = (0.32 + tightness * 0.25) * delta;
+        birds.vel[ix] += tx / dist * attractWeight * 2.8;
+        birds.vel[ix + 1] += ty / dist * attractWeight * 2.0;
+        birds.vel[ix + 2] += tz / dist * attractWeight * 2.8;
 
-    todAutoBtn.addEventListener('click', () => {
-      state.autoTime = true;
-      todAutoBtn.classList.add('active');
-      todManualBtn.classList.remove('active');
-    });
+        if (hawkActive) {
+          const dx = px - hawk.position.x, dy = py - hawk.position.y, dz = pz - hawk.position.z;
+          const fearDistSq = dx * dx + dy * dy + dz * dz;
+          if (fearDistSq < 28 * 28) {
+            const fear = 1 - Math.sqrt(fearDistSq) / 28;
+            const inv = 1 / (Math.sqrt(fearDistSq) + 0.5);
+            birds.vel[ix] += dx * inv * fear * 18 * delta;
+            birds.vel[ix + 1] += dy * inv * fear * 10 * delta;
+            birds.vel[ix + 2] += dz * inv * fear * 18 * delta;
+          }
+        }
 
-    todManualBtn.addEventListener('click', () => {
-      state.autoTime = false;
-      todAutoBtn.classList.remove('active');
-      todManualBtn.classList.add('active');
-    });
+        // Lake floor and broad habitat bounds.
+        if (py < 5.2) birds.vel[ix + 1] += (5.2 - py) * 1.8 * delta;
+        if (py > 25) birds.vel[ix + 1] -= (py - 25) * 1.2 * delta;
+        if (Math.abs(px) > 46) birds.vel[ix] -= px * 0.09 * delta;
+        if (Math.abs(pz) > 34) birds.vel[ix + 2] -= pz * 0.09 * delta;
 
-    timeSlider.addEventListener('input', () => {
-      state.autoTime = false;
-      state.timeOfDay = parseFloat(timeSlider.value);
-      todAutoBtn.classList.remove('active');
-      todManualBtn.classList.add('active');
-      phaseLabelEl.textContent = getPhaseLabel(state.timeOfDay);
-    });
-
-    resetBtn.addEventListener('click', () => {
-      state.birdCount = CONFIG.DEFAULT_BIRDS;
-      state.tightness = 1.0;
-      state.speedScale = 1.0;
-      state.autoTime = true;
-      state.timeOfDay = CONFIG.INITIAL_TIME_OF_DAY;
-      state.targetAzimuth = CONFIG.CAM_DEFAULT_AZIMUTH;
-      state.targetElevation = CONFIG.CAM_DEFAULT_ELEVATION;
-      state.targetDistance = CONFIG.CAM_DEFAULT_DIST;
-      baseGeom.instanceCount = state.birdCount;
-      reflGeom.instanceCount = state.birdCount;
-      initFlock();
-      syncControlDisplay();
-    });
-
-    // Show first-load hint briefly, then fade out gracefully
-    setTimeout(() => {
-      if (!state.hintDismissed) hintEl.classList.add('visible');
-    }, 650);
-    setTimeout(() => {
-      dismissHint();
-    }, 6800);
-
-    // Resize & devicePixelRatio handler
-    function onResize() {
-      camera.fov = getResponsiveFov(window.innerWidth, window.innerHeight);
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setPixelRatio(getTargetDpr());
-      renderer.setSize(window.innerWidth, window.innerHeight);
+        const vx = birds.vel[ix], vy = birds.vel[ix + 1], vz = birds.vel[ix + 2];
+        const currentSpeed = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        const target = THREE.MathUtils.clamp(speedTarget, 5.5, 13);
+        if (currentSpeed > 0) {
+          const limited = THREE.MathUtils.clamp(currentSpeed, target * 0.72, target * 1.38);
+          const inv = limited / currentSpeed;
+          birds.vel[ix] *= inv; birds.vel[ix + 1] *= inv; birds.vel[ix + 2] *= inv;
+        }
+        birds.pos[ix] += birds.vel[ix] * delta;
+        birds.pos[ix + 1] += birds.vel[ix + 1] * delta;
+        birds.pos[ix + 2] += birds.vel[ix + 2] * delta;
+      }
     }
-    window.addEventListener('resize', onResize);
 
-    // Pause simulation and audio cleanly when tab is hidden
-    let lastTimestamp = performance.now();
-    let avgFrameMs = 16.7;
-    let perfSamples = 0;
-    document.addEventListener('visibilitychange', () => {
-      state.paused = document.hidden;
-      if (!state.paused) {
-        lastTimestamp = performance.now();
-        perfSamples = 0;
-      } else {
-        state.hawkActive = false;
+    function orientDummy(i, reflected) {
+      const ix = i * 3;
+      tmpA.set(birds.vel[ix], birds.vel[ix + 1], birds.vel[ix + 2]).normalize();
+      dummy.position.set(birds.pos[ix], reflected ? -birds.pos[ix + 1] : birds.pos[ix + 1], birds.pos[ix + 2]);
+      dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tmpA);
+      dummy.scale.setScalar(birds.size[i]);
+      if (reflected) dummy.rotateZ(Math.PI);
+    }
+
+    function updateInstances(elapsed) {
+      for (let i = 0; i < birdCount; i++) {
+        orientDummy(i, false);
+        dummy.updateMatrix();
+        bodyMesh.setMatrixAt(i, dummy.matrix);
+
+        const flap = Math.sin(elapsed * 8.5 + birds.phase[i]) * 0.48;
+        const turnRate = THREE.MathUtils.clamp(Math.abs(birds.vel[i * 3]) * 0.015, 0, 0.28);
+        wingDummy.position.copy(dummy.position);
+        wingDummy.quaternion.copy(dummy.quaternion);
+        wingDummy.scale.copy(dummy.scale);
+        wingDummy.rotateX(flap + turnRate);
+        wingDummy.updateMatrix();
+        leftWingMesh.setMatrixAt(i, wingDummy.matrix);
+
+        wingDummy.quaternion.copy(dummy.quaternion);
+        wingDummy.rotateX(-flap * 2 - turnRate);
+        wingDummy.updateMatrix();
+        rightWingMesh.setMatrixAt(i, wingDummy.matrix);
+
+        orientDummy(i, true);
+        dummy.updateMatrix();
+        reflectionBody.setMatrixAt(i, dummy.matrix);
+        wingDummy.position.copy(dummy.position);
+        wingDummy.quaternion.copy(dummy.quaternion);
+        wingDummy.scale.copy(dummy.scale);
+        wingDummy.rotateX(flap);
+        wingDummy.updateMatrix();
+        reflectionLeft.setMatrixAt(i, wingDummy.matrix);
+        wingDummy.quaternion.copy(dummy.quaternion);
+        wingDummy.rotateX(-flap * 2);
+        wingDummy.updateMatrix();
+        reflectionRight.setMatrixAt(i, wingDummy.matrix);
       }
-      if (state.soundEnabled) {
-        ambience.setEnabled(true);
+      bodyMesh.instanceMatrix.needsUpdate = true;
+      leftWingMesh.instanceMatrix.needsUpdate = true;
+      rightWingMesh.instanceMatrix.needsUpdate = true;
+      reflectionBody.instanceMatrix.needsUpdate = true;
+      reflectionLeft.instanceMatrix.needsUpdate = true;
+      reflectionRight.instanceMatrix.needsUpdate = true;
+    }
+
+    // INPUT AND CAMERA
+    function updateOrbitTarget(delta) {
+      orbitAngle += targetOrbit * delta;
+      targetOrbit *= Math.exp(-delta * 5);
+      camera.position.set(
+        Math.sin(orbitAngle) * 50,
+        12 + cameraPitch * 15,
+        Math.cos(orbitAngle) * 50
+      );
+      camera.lookAt(0, 9, -2);
+    }
+
+    renderer.domElement.addEventListener('pointerdown', event => {
+      activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      renderer.domElement.setPointerCapture(event.pointerId);
+      if (event.button === 2) { pointerOrbit = true; lastOrbitX = event.clientX; lastOrbitY = event.clientY; return; }
+      if (activePointers.size === 1) {
+        hawkActive = true;
+        castHawk(event.clientX, event.clientY);
+        document.querySelector('#hint').classList.add('hidden');
       }
     });
+    renderer.domElement.addEventListener('pointermove', event => {
+      const prev = activePointers.get(event.pointerId);
+      if (prev) activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (activePointers.size >= 2) {
+        if (prev) {
+          targetOrbit += (event.clientX - prev.x) * 0.002;
+          cameraPitch = THREE.MathUtils.clamp(cameraPitch - (event.clientY - prev.y) * 0.002, 0.15, 0.75);
+        }
+      } else if (pointerOrbit) {
+        targetOrbit += (event.clientX - lastOrbitX) * 0.002;
+        cameraPitch = THREE.MathUtils.clamp(cameraPitch - (event.clientY - lastOrbitY) * 0.002, 0.15, 0.75);
+        lastOrbitX = event.clientX; lastOrbitY = event.clientY;
+      } else if (hawkActive) {
+        castHawk(event.clientX, event.clientY);
+      }
+    });
+    function releasePointer(event) {
+      activePointers.delete(event.pointerId);
+      if (activePointers.size === 0) { hawkActive = false; pointerOrbit = false; }
+    }
+    renderer.domElement.addEventListener('pointerup', releasePointer);
+    renderer.domElement.addEventListener('pointercancel', releasePointer);
+    renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
 
-    // Main animation loop
+    // UI
+    const panel = document.querySelector('#panel');
+    document.querySelector('#panelHeader').addEventListener('click', () => {
+      panel.classList.toggle('collapsed');
+      document.querySelector('#panelHeader').setAttribute('aria-expanded', !panel.classList.contains('collapsed'));
+    });
+    document.querySelector('#tightness').addEventListener('input', event => {
+      const value = Number(event.target.value);
+      tightness = value / 100;
+      document.querySelector('#tightOutput').value = value < 35 ? 'Loose' : value > 72 ? 'Tight' : 'Balanced';
+    });
+    document.querySelector('#speed').addEventListener('input', event => {
+      const value = Number(event.target.value);
+      speedScale = value / 100;
+      document.querySelector('#speedOutput').value = value < 85 ? 'Calm' : value > 115 ? 'Fast' : 'Normal';
+    });
+    document.querySelector('#time').addEventListener('input', event => {
+      const value = Number(event.target.value);
+      manualTime = value / 100;
+      document.querySelector('#timeOutput').value = manualTime === 0 ? 'Dusk' : `${Math.round(manualTime * 100)}%`;
+      if (value === 0) manualTime = null;
+    });
+    document.querySelector('#reset').addEventListener('click', () => {
+      setBirdCount(isMobile ? CONFIG.mobileBirds : CONFIG.desktopBirds);
+      tightness = 0.58; speedScale = 1; manualTime = null;
+      document.querySelector('#tightness').value = 58;
+      document.querySelector('#speed').value = 100;
+      document.querySelector('#time').value = 0;
+      document.querySelector('#birds').value = birdCount;
+      document.querySelector('#tightOutput').value = 'Balanced';
+      document.querySelector('#speedOutput').value = 'Normal';
+      document.querySelector('#timeOutput').value = 'Auto';
+    });
+    function setBirdCount(count) {
+      count = THREE.MathUtils.clamp(Math.round(count / 250) * 250,
+        isMobile ? 2500 : 2500,
+        isMobile ? CONFIG.mobileBirds : CONFIG.desktopBirds);
+      birdCount = count;
+      birds.pos = new Float32Array(count * 3);
+      birds.vel = new Float32Array(count * 3);
+      birds.size = new Float32Array(count);
+      birds.phase = new Float32Array(count);
+      resetBirds(count);
+      bodyMesh.count = count;
+      leftWingMesh.count = count;
+      rightWingMesh.count = count;
+      reflectionBody.count = count;
+      reflectionLeft.count = count;
+      reflectionRight.count = count;
+      document.querySelector('#birdOutput').value = count.toLocaleString();
+    }
+    const birdSlider = document.querySelector('#birds');
+    birdSlider.max = isMobile ? CONFIG.mobileBirds : CONFIG.desktopBirds;
+    birdSlider.value = birdCount;
+    document.querySelector('#birdOutput').value = birdCount.toLocaleString();
+    birdSlider.addEventListener('input', event => setBirdCount(Number(event.target.value)));
+
+    // RESIZE AND VISIBILITY
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(devicePixelRatio, CONFIG.pixelRatioCap));
+      renderer.setSize(innerWidth, innerHeight);
+    });
+    let visible = true;
+    document.addEventListener('visibilitychange', () => { visible = !document.hidden; });
+    setTimeout(() => document.querySelector('#hint').classList.add('hidden'), 7000);
+
+    // MAIN LOOP
+    const clock = new THREE.Clock();
+    let elapsed = 0;
+    let previous = performance.now();
     function animate(now) {
       requestAnimationFrame(animate);
-      if (state.paused) return;
-
-      const rawDtMs = now - lastTimestamp;
-      const dt = Math.min(rawDtMs * 0.001, 0.045);
-      lastTimestamp = now;
-      if (dt <= 0) return;
-
-      // Adaptive resolution scale on mobile so mid-range phones hold >= 30 fps smoothly
-      if (IS_MOBILE && rawDtMs > 4 && rawDtMs < 250) {
-        avgFrameMs = avgFrameMs * 0.92 + rawDtMs * 0.08;
-        perfSamples++;
-        if (perfSamples > 45) {
-          perfSamples = 0;
-          if (avgFrameMs > 36 && currentDprCap > 1.0) {
-            currentDprCap = Math.max(1.0, +(currentDprCap - 0.25).toFixed(2));
-            renderer.setPixelRatio(getTargetDpr());
-          } else if (avgFrameMs < 20 && currentDprCap < CONFIG.MAX_DPR) {
-            currentDprCap = Math.min(CONFIG.MAX_DPR, +(currentDprCap + 0.25).toFixed(2));
-            renderer.setPixelRatio(getTargetDpr());
-          }
-        }
-      }
-
-      if (state.autoTime) {
-        state.timeOfDay = (state.timeOfDay + dt / CONFIG.DUSK_CYCLE_SECONDS) % 1.0;
-        timeSlider.value = state.timeOfDay.toFixed(3);
-        const label = getPhaseLabel(state.timeOfDay);
-        if (phaseLabelEl.textContent !== label) {
-          phaseLabelEl.textContent = label;
-        }
-      }
-
-      sharedUniforms.uTimeOfDay.value = state.timeOfDay;
-      sharedUniforms.uTime.value = state.simTime;
-      sharedUniforms.uFogColor.value.copy(computeHorizonFogColor(state.timeOfDay));
-
-      stepSimulation(dt);
-      posAttr.needsUpdate = true;
-      velAttr.needsUpdate = true;
-      stateAttr.needsUpdate = true;
-
-      syncHawkTransform();
-      updateCamera(dt);
-
+      if (!visible) { previous = now; return; }
+      const delta = Math.min((now - previous) / 1000, 0.035);
+      previous = now;
+      elapsed += delta;
+      updateFlock(delta, elapsed);
+      updateHawk(delta, elapsed);
+      updateInstances(elapsed);
+      updateOrbitTarget(delta);
+      const skyTime = manualTime === null ? elapsed : manualTime * CONFIG.duskSeconds;
+      sky.material.uniforms.uTime.value = elapsed;
+      sky.material.uniforms.uManual.value = manualTime ?? -1;
+      lake.material.uniforms.uTime.value = elapsed;
+      lake.material.uniforms.uManual.value = manualTime ?? -1;
       renderer.render(scene, camera);
     }
-
-    updateCamera(0.016);
     requestAnimationFrame(animate);
   </script>
 </body>
