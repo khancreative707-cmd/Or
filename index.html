@@ -1,0 +1,2173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0d14" />
+<title>Murmuration — a flock at dusk</title>
+<style>
+  :root {
+    --ink: #f4efe6;
+    --ink-dim: rgba(244, 239, 230, 0.60);
+    --panel: rgba(15, 17, 25, 0.54);
+    --line: rgba(255, 255, 255, 0.13);
+    --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #0b0d14;
+  }
+
+  body {
+    color: var(--ink);
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overscroll-behavior: none;
+  }
+
+  #scene {
+    position: fixed;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: crosshair;
+  }
+
+  /* Soft edge darkening keeps the corners and the interface calm. */
+  .vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(to bottom, rgba(6, 8, 14, 0.34), transparent 20%, transparent 72%, rgba(6, 8, 14, 0.38)),
+      radial-gradient(ellipse at 50% 45%, transparent 52%, rgba(5, 7, 12, 0.42) 100%);
+  }
+
+  .masthead {
+    position: fixed;
+    top: max(22px, env(safe-area-inset-top));
+    left: max(24px, env(safe-area-inset-left));
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .masthead h1 {
+    margin: 0;
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: rgba(255, 248, 238, 0.93);
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45);
+  }
+
+  .masthead p {
+    margin: 8px 0 0 1px;
+    font-size: 9px;
+    line-height: 1.4;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: rgba(244, 239, 230, 0.48);
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.5);
+  }
+
+  .controls {
+    position: fixed;
+    top: max(18px, env(safe-area-inset-top));
+    right: max(20px, env(safe-area-inset-right));
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    z-index: 10;
+  }
+
+  .panel-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 15px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    backdrop-filter: blur(16px) saturate(130%);
+    -webkit-backdrop-filter: blur(16px) saturate(130%);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.25s var(--ease), border-color 0.25s var(--ease), transform 0.25s var(--ease);
+  }
+
+  .panel-toggle:hover { background: rgba(28, 31, 43, 0.68); border-color: rgba(255, 255, 255, 0.22); }
+  .panel-toggle:active { transform: scale(0.97); }
+  .panel-toggle:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.6); outline-offset: 3px; }
+
+  .caret {
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid currentColor;
+    transition: transform 0.3s var(--ease);
+  }
+
+  .panel-toggle[aria-expanded="true"] .caret { transform: rotate(180deg); }
+
+  .panel {
+    width: 252px;
+    padding: 14px 15px 13px;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    backdrop-filter: blur(20px) saturate(135%);
+    -webkit-backdrop-filter: blur(20px) saturate(135%);
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.42);
+    animation: panelIn 0.32s var(--ease);
+  }
+
+  .panel[hidden] { display: none; }
+
+  @keyframes panelIn {
+    from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 9px 0 7px;
+  }
+
+  .row:first-child { margin-top: 1px; }
+
+  .label {
+    font-size: 10.5px;
+    letter-spacing: 0.07em;
+    color: var(--ink-dim);
+  }
+
+  .value {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.03em;
+    color: var(--ink);
+  }
+
+  .slider-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 3px 10px;
+    margin-top: 13px;
+  }
+
+  .slider-row .label { font-size: 10.5px; }
+  .slider-row .value { font-size: 10.5px; color: var(--ink-dim); }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 20px;
+    margin: 2px 0 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(to right, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.14));
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: #f4efe6;
+    box-shadow: 0 0 0 3px rgba(244, 239, 230, 0.10);
+    transition: box-shadow 0.2s var(--ease);
+  }
+
+  input[type="range"]:hover::-webkit-slider-thumb { box-shadow: 0 0 0 5px rgba(244, 239, 230, 0.14); }
+
+  input[type="range"]::-moz-range-track {
+    height: 2px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: none;
+    border-radius: 50%;
+    background: #f4efe6;
+  }
+
+  input[type="range"]:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.55); outline-offset: 3px; border-radius: 4px; }
+
+  .chip-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 15px;
+  }
+
+  .chip {
+    flex: 1 1 0;
+    padding: 9px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--ink-dim);
+    font-family: inherit;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.22s var(--ease), color 0.22s var(--ease), border-color 0.22s var(--ease);
+  }
+
+  .chip:hover { color: var(--ink); border-color: rgba(255, 255, 255, 0.24); }
+  .chip:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.6); outline-offset: 2px; }
+
+  .chip[aria-pressed="true"] {
+    background: #e9e2d4;
+    border-color: transparent;
+    color: #15171f;
+  }
+
+  .chip-solid {
+    background: rgba(244, 239, 230, 0.93);
+    border-color: transparent;
+    color: #15171f;
+  }
+
+  .chip-solid:hover { background: #ffffff; }
+
+  .hint {
+    position: fixed;
+    left: 50%;
+    bottom: max(24px, calc(env(safe-area-inset-bottom) + 20px));
+    transform: translateX(-50%);
+    max-width: calc(100vw - 40px);
+    padding: 9px 15px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(10, 12, 18, 0.34);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: rgba(244, 239, 230, 0.70);
+    font-size: 11px;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    pointer-events: none;
+    user-select: none;
+    transition: opacity 1.6s ease, transform 1.6s ease;
+  }
+
+  .hint.fade { opacity: 0; transform: translateX(-50%) translateY(6px); }
+
+  @media (max-width: 640px) {
+    .masthead { top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); }
+    .masthead h1 { font-size: 11px; letter-spacing: 0.22em; }
+    .masthead p { font-size: 8px; letter-spacing: 0.2em; margin-top: 6px; }
+
+    .controls {
+      top: max(14px, env(safe-area-inset-top));
+      right: max(14px, env(safe-area-inset-right));
+    }
+
+    .panel {
+      position: fixed;
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      bottom: max(12px, env(safe-area-inset-bottom));
+      width: auto;
+      max-height: 58vh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .hint {
+      top: max(60px, calc(env(safe-area-inset-top) + 54px));
+      bottom: auto;
+      left: 50%;
+      width: calc(100vw - 36px);
+      max-width: none;
+      white-space: normal;
+      text-align: center;
+      font-size: 10px;
+      line-height: 1.45;
+      border-radius: 14px;
+    }
+
+    .hint.fade { transform: translateY(-6px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .panel, .panel-toggle, .caret, .hint { transition-duration: 0.01ms; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="An interactive 3D flock of starlings flying over a lake at dusk"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+
+<header class="masthead">
+  <h1>Murmuration</h1>
+  <p>A flock at dusk</p>
+</header>
+
+<div class="hint" id="hint">Hold to summon a hawk · drag to orbit</div>
+
+<div class="controls">
+  <button id="panelToggle" class="panel-toggle" type="button" aria-expanded="true" aria-controls="panel">
+    <span>Controls</span>
+    <span class="caret" aria-hidden="true"></span>
+  </button>
+
+  <section id="panel" class="panel" aria-label="Flock settings">
+    <div class="row">
+      <span class="label">Birds</span>
+      <span class="value" id="vBirds">6,000</span>
+    </div>
+
+    <div class="slider-row">
+      <label class="label" for="tightness">Tightness</label>
+      <output class="value" id="vTight" for="tightness">48</output>
+      <input id="tightness" type="range" min="0" max="100" step="1" value="48" />
+    </div>
+
+    <div class="slider-row">
+      <label class="label" for="speed">Flock speed</label>
+      <output class="value" id="vSpeed" for="speed">1.00&times;</output>
+      <input id="speed" type="range" min="0" max="200" step="1" value="100" />
+    </div>
+
+    <div class="slider-row">
+      <label class="label" for="tod">Time of day</label>
+      <output class="value" id="vTod" for="tod">Amber</output>
+      <input id="tod" type="range" min="0" max="1000" step="1" value="0" />
+    </div>
+
+    <div class="chip-row">
+      <button id="autoBtn" class="chip" type="button" aria-pressed="true">Auto</button>
+      <button id="soundBtn" class="chip" type="button" aria-pressed="false">Sound</button>
+      <button id="resetBtn" class="chip chip-solid" type="button">Reset</button>
+    </div>
+  </section>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ================================================================== *
+ * 1. CONFIG
+ * ================================================================== */
+
+const CONFIG = {
+  // Bird counts: desktop keeps the 6,000 floor, phones drop to 2,500.
+  birdCountDesktop: 6000,
+  birdCountMobile: 2500,
+
+  // Boids
+  perception: 9.5,               // neighbour radius for alignment / cohesion
+  separationRadius: 6.5,         // personal space (also sets flock density/cost)
+  maxSpeed: 30,                 // world units / second
+  minSpeed: 15,
+  maxForce: 150,                // acceleration clamp
+  weightAlignment: 0.95,
+  weightSeparation: 1.95,
+  weightAttractor: 0.62,
+  weightSwirl: 0.42,
+  fearRadius: 75,               // distance at which a bird notices a hawk
+  fleeForce: 240,
+  waveSpeed: 62,                // shockwave expansion speed
+  waveBand: 26,                 // thickness of the density ripple
+  waveLife: 7,
+
+  // World
+  flockHeight: 30,
+  waterY: 0,
+  containmentRadius: 195,
+  minHeight: 12,
+  maxHeight: 72,
+
+  // Camera
+  homeDistance: 245,
+  homeHeight: 0.12,             // radians above the horizon (level-ish dusk view)
+  minDistance: 150,
+  maxDistance: 330,
+  minCameraHeight: 15,
+
+  // Environment
+  fogDensity: 0.0016,
+  skyLoopSeconds: 90,
+  reflectionScale: 0.34,
+  reflectionScaleMobile: 0.24,
+  maxReflectionDimension: 900,
+};
+
+const IS_MOBILE =
+  (window.matchMedia('(pointer: coarse)').matches && Math.max(innerWidth, innerHeight) < 1100) ||
+  Math.min(innerWidth, innerHeight) < 700;
+
+const BIRD_COUNT = IS_MOBILE ? CONFIG.birdCountMobile : CONFIG.birdCountDesktop;
+
+const TAU = Math.PI * 2;
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+// Math.hypot is slow in tight loops; these are numerically equivalent for our ranges.
+const len3 = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
+const len2 = (x, z) => Math.sqrt(x * x + z * z);
+
+/* ================================================================== *
+ * 2. RENDERER / SCENE / CAMERA
+ * ================================================================== */
+
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance',
+  alpha: false,
+});
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0xf0b183, CONFIG.fogDensity);
+
+const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 3200);
+
+const HOME_TARGET = new THREE.Vector3(0, CONFIG.flockHeight, 0);
+const HOME_AZIMUTH = Math.PI / 2; // camera starts on the +Z side, sun ahead-left
+let driftPaused = false;
+const cam = {
+  azimuth: HOME_AZIMUTH,
+  elevation: CONFIG.homeHeight,
+  distance: CONFIG.homeDistance,
+  target: HOME_TARGET.clone(),
+  desiredAzimuth: HOME_AZIMUTH,
+  desiredElevation: CONFIG.homeHeight,
+  desiredDistance: CONFIG.homeDistance,
+  desiredTarget: HOME_TARGET.clone(),
+};
+
+// Small living temp vectors (reused every frame to avoid GC churn).
+const _offset = new THREE.Vector3();
+const _desiredPos = new THREE.Vector3();
+const _lookTarget = new THREE.Vector3();
+const _lookFrom = new THREE.Vector3();
+const _look = new THREE.Object3D();
+const _desired = new THREE.Vector3();
+const _steer = new THREE.Vector3();
+
+const flockCentroid = new THREE.Vector3(0, CONFIG.flockHeight, 0);
+let spreadObserved = 0;
+let maxFearObserved = 0;
+let centroidTimer = 0;
+
+/* ================================================================== *
+ * 3. SIMULATION: DATA + BOIDS
+ * ================================================================== */
+
+const N = BIRD_COUNT;
+
+const pos = new Float32Array(N * 3);
+const vel = new Float32Array(N * 3);
+const size = new Float32Array(N);
+const phase = new Float32Array(N);
+const personalOffset = new Float32Array(N * 3);
+const fear = new Float32Array(N);
+const bank = new Float32Array(N);
+
+// Spatial hash: 10-unit cells, 3x3x3 lookup covers the 9.5-unit perception radius.
+const CELL = 10;
+const GRID = Math.ceil(480 / CELL);          // 48 cells per axis = 480 world units
+const GRID_OFFSET = GRID / 2;                // world is centred on the origin
+const CELLS = GRID * GRID * GRID;
+const counts = new Uint32Array(CELLS);
+const starts = new Uint32Array(CELLS + 1);
+const cursor = new Uint32Array(CELLS);
+const buckets = new Int32Array(N);
+const cellOfBird = new Uint32Array(N);
+
+const PERCEPTION2 = CONFIG.perception * CONFIG.perception;
+const SEPARATION2 = CONFIG.separationRadius * CONFIG.separationRadius;
+
+const params = {
+  cohesion: 0.75,        // derived from the tightness slider
+  speedFactor: 1.0,      // derived from the flock-speed slider
+  tod: 0,                // 0..1 around the dusk loop
+  autoTod: true,
+};
+
+const attractor = new THREE.Vector3();
+
+// Shockwave state: a ring of compressed air sweeping through the flock.
+const wave = { active: false, start: 0, x: 0, y: 0, z: 0, last: 0 };
+
+const simClock = { value: 0 };
+
+// Diagnostics surfaced through ?debug (neighbour count, worst cell, NaN positions).
+const debugStats = { maxCell: 0, avgNeighbours: 0, nanPositions: 0, lastStepMs: 0 };
+
+function seedBirds() {
+  for (let i = 0; i < N; i++) {
+    // Loose cloud at first contact; boids immediately shape it into a flock.
+    const r = 26 + Math.random() * 72;
+    const theta = Math.random() * TAU;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const sinPhi = Math.sin(phi);
+    const x = Math.cos(theta) * sinPhi * r * 1.25;
+    const y = CONFIG.flockHeight + Math.cos(phi) * r * 0.42 + (Math.random() - 0.5) * 10;
+    const z = Math.sin(theta) * sinPhi * r;
+
+    pos[i * 3] = x;
+    pos[i * 3 + 1] = clamp(y, CONFIG.minHeight, CONFIG.maxHeight);
+    pos[i * 3 + 2] = z;
+
+    const a = Math.random() * TAU;
+    const speed = CONFIG.minSpeed + Math.random() * (CONFIG.maxSpeed - CONFIG.minSpeed) * 0.6;
+    vel[i * 3] = Math.cos(a) * speed;
+    vel[i * 3 + 1] = (Math.random() - 0.5) * 4;
+    vel[i * 3 + 2] = Math.sin(a) * speed;
+
+    size[i] = 0.85 + Math.random() * 0.42;
+    phase[i] = Math.random() * TAU;
+
+    // A personal bias keeps birds from collapsing onto a single centroid.
+    const ox = Math.random() - 0.5;
+    const oy = Math.random() - 0.5;
+    const oz = Math.random() - 0.5;
+    const ol = len3(ox, oy, oz) || 1;
+    personalOffset[i * 3] = (ox / ol) * (8 + Math.random() * 14);
+    personalOffset[i * 3 + 1] = (oy / ol) * (4 + Math.random() * 10);
+    personalOffset[i * 3 + 2] = (oz / ol) * (8 + Math.random() * 14);
+
+    fear[i] = 0;
+  }
+}
+
+function buildGrid() {
+  counts.fill(0);
+  let maxCount = 0;
+
+  for (let i = 0; i < N; i++) {
+    const cx = clamp(Math.floor(pos[i * 3] / CELL) + GRID_OFFSET, 0, GRID - 1);
+    const cy = clamp(Math.floor(pos[i * 3 + 1] / CELL) + GRID_OFFSET, 0, GRID - 1);
+    const cz = clamp(Math.floor(pos[i * 3 + 2] / CELL) + GRID_OFFSET, 0, GRID - 1);
+    const c = cx + GRID * (cy + GRID * cz);
+    cellOfBird[i] = c;
+    counts[c]++;
+    if (counts[c] > maxCount) maxCount = counts[c];
+  }
+  debugStats.maxCell = maxCount;
+
+  let sum = 0;
+  for (let c = 0; c < CELLS; c++) {
+    starts[c] = sum;
+    sum += counts[c];
+  }
+  starts[CELLS] = sum;
+
+  for (let c = 0; c < CELLS; c++) cursor[c] = starts[c];
+  for (let i = 0; i < N; i++) {
+    const c = cellOfBird[i];
+    buckets[cursor[c]++] = i;
+  }
+}
+
+// One boid step. The spatial hash keeps this O(n) rather than O(n^2).
+function stepBoids(dt, time) {
+  const gridStart = performance.now();
+  buildGrid();
+  const gridMs = performance.now() - gridStart;
+
+  const speedCap = CONFIG.maxSpeed * params.speedFactor;
+  const speedFloor = CONFIG.minSpeed * params.speedFactor;
+  const cohesionWeight = params.cohesion;
+  const maxForce = CONFIG.maxForce;
+  let fearMax = 0;
+  let neighbourSum = 0;
+
+  // Roaming attractor: a slow Lissajous path the whole flock drifts along.
+  // Computed once per step, not once per bird.
+  attractor.set(
+    Math.cos(time * 0.13) * 92 + Math.sin(time * 0.051) * 26,
+    CONFIG.flockHeight + Math.sin(time * 0.17) * 17 + Math.sin(time * 0.043) * 6,
+    Math.sin(time * 0.11) * 88 + Math.cos(time * 0.061) * 24
+  );
+
+  for (let i = 0; i < N; i++) {
+    const i3 = i * 3;
+    const px = pos[i3];
+    const py = pos[i3 + 1];
+    const pz = pos[i3 + 2];
+    const vx = vel[i3];
+    const vy = vel[i3 + 1];
+    const vz = vel[i3 + 2];
+
+    let sepX = 0, sepY = 0, sepZ = 0, sepWeight = 0;
+    let aliX = 0, aliY = 0, aliZ = 0;
+    let cohX = 0, cohY = 0, cohZ = 0;
+    let neighbours = 0;
+
+    const cx = clamp(Math.floor(px / CELL) + GRID_OFFSET, 0, GRID - 1);
+    const cy = clamp(Math.floor(py / CELL) + GRID_OFFSET, 0, GRID - 1);
+    const cz = clamp(Math.floor(pz / CELL) + GRID_OFFSET, 0, GRID - 1);
+
+    // 3x3x3 cells around the bird: any neighbour within perception is in one of them.
+    for (let oz = -1; oz <= 1; oz++) {
+      const nz = cz + oz;
+      if (nz < 0 || nz >= GRID) continue;
+      for (let oy = -1; oy <= 1; oy++) {
+        const ny = cy + oy;
+        if (ny < 0 || ny >= GRID) continue;
+        for (let ox = -1; ox <= 1; ox++) {
+          const nx = cx + ox;
+          if (nx < 0 || nx >= GRID) continue;
+
+          const c = nx + GRID * (ny + GRID * nz);
+          for (let k = starts[c]; k < starts[c + 1]; k++) {
+            const j = buckets[k];
+            if (j === i) continue;
+
+            const j3 = j * 3;
+            const dx = pos[j3] - px;
+            const dy = pos[j3 + 1] - py;
+            const dz = pos[j3 + 2] - pz;
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 > PERCEPTION2 || d2 < 1e-8) continue;
+
+            neighbours++;
+            aliX += vel[j3];
+            aliY += vel[j3 + 1];
+            aliZ += vel[j3 + 2];
+            cohX += pos[j3];
+            cohY += pos[j3 + 1];
+            cohZ += pos[j3 + 2];
+
+            if (d2 < SEPARATION2) {
+              const d = Math.sqrt(d2);
+              const w = 1 - d / CONFIG.separationRadius;
+              sepX -= (dx / d) * w;
+              sepY -= (dy / d) * w;
+              sepZ -= (dz / d) * w;
+              sepWeight += w;
+            }
+          }
+        }
+      }
+    }
+
+    let ax = 0, ay = 0, az = 0;
+
+    if (neighbours > 0) {
+      // Alignment: steer toward the average heading of neighbours.
+      const inv = 1 / neighbours;
+      let avx = aliX * inv, avy = aliY * inv, avz = aliZ * inv;
+      const al = len3(avx, avy, avz);
+      if (al > 1e-6) {
+        avx = (avx / al) * speedCap;
+        avy = (avy / al) * speedCap;
+        avz = (avz / al) * speedCap;
+        ax += (avx - vx) * CONFIG.weightAlignment;
+        ay += (avy - vy) * CONFIG.weightAlignment;
+        az += (avz - vz) * CONFIG.weightAlignment;
+      }
+
+      // Cohesion: steer toward the local centre of mass.
+      const ckx = cohX * inv - px;
+      const cky = cohY * inv - py;
+      const ckz = cohZ * inv - pz;
+      const cl = len3(ckx, cky, ckz);
+      if (cl > 1e-6) {
+        ax += ((ckx / cl) * speedCap - vx) * cohesionWeight;
+        ay += ((cky / cl) * speedCap - vy) * cohesionWeight;
+        az += ((ckz / cl) * speedCap - vz) * cohesionWeight;
+      }
+
+      // Separation: steer away from crowding birds, scaled by crowding.
+      if (sepWeight > 0) {
+        const sl = len3(sepX, sepY, sepZ);
+        if (sl > 1e-6) {
+          const sx = (sepX / sl) * speedCap;
+          const sy = (sepY / sl) * speedCap;
+          const sz = (sepZ / sl) * speedCap;
+          const w = CONFIG.weightSeparation * Math.min(1, sepWeight * 1.6);
+          ax += (sx - vx) * w;
+          ay += (sy - vy) * w;
+          az += (sz - vz) * w;
+        }
+      }
+    }
+
+    // Personal offset keeps the flock from collapsing onto one point.
+    const axx = attractor.x + personalOffset[i3];
+    const ayy = attractor.y + personalOffset[i3 + 1];
+    const azz = attractor.z + personalOffset[i3 + 2];
+    const dx = axx - px;
+    const dy = ayy - py;
+    const dz = azz - pz;
+    const dl = len3(dx, dy, dz) || 1;
+    ax += ((dx / dl) * speedCap - vx) * CONFIG.weightAttractor;
+    ay += ((dy / dl) * speedCap - vy) * CONFIG.weightAttractor;
+    az += ((dz / dl) * speedCap - vz) * CONFIG.weightAttractor;
+
+    // Gentle vortex around the attractor: the flock twists and stretches.
+    const rx = px - attractor.x;
+    const rz = pz - attractor.z;
+    const rl = len2(rx, rz) || 1;
+    const tx = -rz / rl;
+    const tz = rx / rl;
+    ax += (tx * speedCap - vx) * CONFIG.weightSwirl;
+    az += (tz * speedCap - vz) * CONFIG.weightSwirl;
+
+    // Soft micro-wander so no two birds share an identical rhythm.
+    ax += Math.sin(time * 0.61 + phase[i] * 2.3) * 2.6;
+    ay += Math.sin(time * 0.47 + phase[i] * 5.1) * 2.1;
+    az += Math.sin(time * 0.73 + phase[i] * 3.7) * 2.6;
+
+    // Containment: a band of air above the lake and a sphere around the flock.
+    if (py < CONFIG.minHeight) ay += (CONFIG.minHeight - py) * 7;
+    if (py > CONFIG.maxHeight) ay -= (py - CONFIG.maxHeight) * 7;
+    const hr = len2(px, pz);
+    if (hr > CONFIG.containmentRadius) {
+      const over = hr - CONFIG.containmentRadius;
+      ax -= (px / hr) * over * 1.1;
+      az -= (pz / hr) * over * 1.1;
+    }
+
+    // Hawk: fear rises with proximity; birds accelerate away and upward.
+    if (hawk.active) {
+      const dHawk = len3(px - hawk.position.x, py - hawk.position.y, pz - hawk.position.z);
+      const fright = clamp(1 - dHawk / CONFIG.fearRadius, 0, 1);
+      if (fright > 0) {
+        const f = fright * fright;
+        const away = 1 / (dHawk || 1);
+        ax += (px - hawk.position.x) * away * CONFIG.fleeForce * f * 2.0;
+        ay += (py - hawk.position.y) * away * CONFIG.fleeForce * f * 2.0 + fright * 26;
+        az += (pz - hawk.position.z) * away * CONFIG.fleeForce * f * 2.0;
+        fear[i] = Math.max(fear[i] * Math.exp(-dt * 1.1), fright);
+      }
+    } else {
+      fear[i] *= Math.exp(-dt * 0.8);
+    }
+    if (fear[i] > fearMax) fearMax = fear[i];
+
+    // Shockwave: a ring of compressed air that pushes birds outward as it passes.
+    if (wave.active) {
+      const age = simClock.value - wave.start;
+      if (age < CONFIG.waveLife) {
+        const radius = age * CONFIG.waveSpeed;
+        const ddx = px - wave.x;
+        const ddy = py - wave.y;
+        const ddz = pz - wave.z;
+        const dd = len3(ddx, ddy, ddz) || 1;
+        const band = Math.abs(dd - radius);
+        if (band < CONFIG.waveBand) {
+          const w = (1 - band / CONFIG.waveBand) * 100;
+          ax += (ddx / dd) * w;
+          ay += (ddy / dd) * w * 0.75;
+          az += (ddz / dd) * w;
+        }
+      } else {
+        wave.active = false;
+      }
+    }
+
+    // Clamp acceleration, then integrate.
+    const f2 = ax * ax + ay * ay + az * az;
+    if (f2 > maxForce * maxForce) {
+      const s = maxForce / Math.sqrt(f2);
+      ax *= s;
+      ay *= s;
+      az *= s;
+    }
+
+    let nvx = vx + ax * dt;
+    let nvy = vy + ay * dt;
+    let nvz = vz + az * dt;
+
+    // Speed floor and ceiling give the flock a flowing, never stalled, rhythm.
+    const sp = len3(nvx, nvy, nvz) || 1;
+    if (sp > speedCap) {
+      nvx = (nvx / sp) * speedCap;
+      nvy = (nvy / sp) * speedCap;
+      nvz = (nvz / sp) * speedCap;
+    } else if (sp < speedFloor) {
+      nvx = (nvx / sp) * speedFloor;
+      nvy = (nvy / sp) * speedFloor;
+      nvz = (nvz / sp) * speedFloor;
+    }
+
+    vel[i3] = nvx;
+    vel[i3 + 1] = nvy;
+    vel[i3 + 2] = nvz;
+
+    pos[i3] = px + nvx * dt;
+    pos[i3 + 1] = py + nvy * dt;
+    pos[i3 + 2] = pz + nvz * dt;
+
+    // Bank into turns: roll around the flight axis from the yaw-rate proxy.
+    const speed2 = sp * sp || 1;
+    const turn = (vz * ax - vx * az) / speed2;
+    bank[i] = clamp(-turn * 2.6, -0.85, 0.85);
+    neighbourSum += neighbours;
+  }
+
+  maxFearObserved = fearMax;
+  debugStats.avgNeighbours = neighbourSum / N;
+  debugStats.gridMs = gridMs;
+  debugStats.loopMs = performance.now() - gridStart - gridMs;
+
+  let nanCount = 0;
+  for (let i = 0; i < N; i++) {
+    if (!Number.isFinite(pos[i * 3]) || !Number.isFinite(pos[i * 3 + 1]) || !Number.isFinite(pos[i * 3 + 2])) nanCount++;
+  }
+  debugStats.nanPositions = nanCount;
+}
+
+/* ================================================================== *
+ * 4. BIRD GEOMETRY + SHADERS
+ * ================================================================== */
+
+// Two triangles: a shallow M-shaped body with wing tips, flapped in the shader.
+const birdGeometry = new THREE.InstancedBufferGeometry();
+birdGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
+  -1, 0, 0,
+   1, 0, 0,
+   0, 0, 1.15,
+  -1, 0, 0,
+   0, 0, -0.85,
+   1, 0, 0,
+], 3));
+
+const birdOffsets = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+birdOffsets.setUsage(THREE.DynamicDrawUsage);
+const birdDirs = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+birdDirs.setUsage(THREE.DynamicDrawUsage);
+const birdBanks = new THREE.InstancedBufferAttribute(new Float32Array(N), 1);
+birdBanks.setUsage(THREE.DynamicDrawUsage);
+const birdScales = new THREE.InstancedBufferAttribute(size, 1);
+const birdPhases = new THREE.InstancedBufferAttribute(phase, 1);
+
+birdGeometry.setAttribute('aOffset', birdOffsets);
+birdGeometry.setAttribute('aDir', birdDirs);
+birdGeometry.setAttribute('aBank', birdBanks);
+birdGeometry.setAttribute('aScale', birdScales);
+birdGeometry.setAttribute('aPhase', birdPhases);
+birdGeometry.instanceCount = N;
+birdGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, CONFIG.flockHeight, 0), 420);
+
+const birdUniforms = {
+  uTime: { value: 0 },
+  uFogColor: { value: new THREE.Color(0xf0b183) },
+  uFogDensity: { value: CONFIG.fogDensity },
+  uBirdColor: { value: new THREE.Color(0x12151c) },
+};
+
+const BIRD_VERT = /* glsl */`
+  uniform float uTime;
+
+  attribute vec3 aOffset;
+  attribute vec3 aDir;
+  attribute float aScale;
+  attribute float aPhase;
+  attribute float aBank;
+
+  varying float vFogDepth;
+
+  void main() {
+    vec3 fwd = normalize(aDir);
+    // Degenerate-safe up vector for (near) vertical flight.
+    vec3 refUp = abs(fwd.y) > 0.95 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+    vec3 right0 = normalize(cross(refUp, fwd));
+    vec3 trueUp = cross(fwd, right0);
+
+    float c = cos(aBank);
+    float s = sin(aBank);
+    vec3 right = right0 * c + trueUp * s;
+    vec3 up = trueUp * c - right0 * s;
+    mat3 basis = mat3(right, up, fwd);
+
+    // Wing flap: tips travel vertically, wings fold slightly as they rise.
+    float flap = sin(uTime * 6.5 + aPhase);
+    vec3 p = position;
+    p.y += flap * 0.95 * abs(position.x);
+    p.x *= 1.0 - 0.22 * max(flap, 0.0);
+
+    vec3 world = basis * (p * aScale) + aOffset;
+    vec4 mv = modelViewMatrix * vec4(world, 1.0);
+    vFogDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const BIRD_FRAG = /* glsl */`
+  uniform vec3 uFogColor;
+  uniform float uFogDensity;
+  uniform vec3 uBirdColor;
+  varying float vFogDepth;
+
+  void main() {
+    float d = max(vFogDepth, 1.0);
+    float fog = 1.0 - exp(-uFogDensity * uFogDensity * d * d);
+    vec3 col = mix(uBirdColor, uFogColor, clamp(fog, 0.0, 1.0));
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
+const birdMaterial = new THREE.ShaderMaterial({
+  uniforms: birdUniforms,
+  vertexShader: BIRD_VERT,
+  fragmentShader: BIRD_FRAG,
+  fog: false,
+  blending: THREE.NoBlending,
+});
+
+const birdMesh = new THREE.Mesh(birdGeometry, birdMaterial);
+birdMesh.frustumCulled = false;
+scene.add(birdMesh);
+
+/* ================================================================== *
+ * 5. HAWK
+ * ================================================================== */
+
+const hawk = {
+  group: null,
+  wingL: null,
+  wingR: null,
+  position: new THREE.Vector3(),
+  velocity: new THREE.Vector3(),
+  active: false,
+  state: 'idle',
+  timer: 0,
+};
+
+const hawkTarget = new THREE.Vector3();
+const hawkGoal = new THREE.Vector3();
+const hawkOrbit = new THREE.Vector3();
+const _desiredHawk = new THREE.Vector3();
+const _steerHawk = new THREE.Vector3();
+const _lookAt = new THREE.Vector3();
+const _qLook = new THREE.Quaternion();
+const _qRoll = new THREE.Quaternion();
+const _rollAxis = new THREE.Vector3(0, 0, 1);
+const _tmpQuat = new THREE.Quaternion();
+
+function createHawk() {
+  const group = new THREE.Group();
+  const dark = new THREE.MeshBasicMaterial({ color: 0x1b1e28, fog: true });
+  const wingMat = new THREE.MeshBasicMaterial({ color: 0x262a36, side: THREE.DoubleSide, fog: true });
+
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.62, 3.4, 7), dark);
+  body.rotation.x = Math.PI / 2; // cone tip forwards (+Z)
+  group.add(body);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), dark);
+  head.position.set(0, 0.05, 2.0);
+  group.add(head);
+
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.9, 5), dark);
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 0.05, 2.55);
+  group.add(beak);
+
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.0, 6), dark);
+  tail.rotation.x = -Math.PI / 2;
+  tail.position.set(0, 0, -1.85);
+  group.add(tail);
+
+  // Wings pivot at the shoulders so they can flap.
+  const wingGeo = new THREE.BufferGeometry();
+  wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0, 0.85,
+    0, 0, -1.25,
+    3.3, 0, -0.75,
+    3.3, 0, 0.75,
+  ], 3));
+  wingGeo.setIndex([0, 1, 2, 0, 2, 3]);
+  wingGeo.computeVertexNormals();
+
+  const pivotL = new THREE.Group();
+  pivotL.position.set(0.5, 0, 0.25);
+  const wingL = new THREE.Mesh(wingGeo, wingMat);
+  wingL.position.x = 1.55;
+  pivotL.add(wingL);
+  group.add(pivotL);
+
+  const pivotR = new THREE.Group();
+  pivotR.position.set(-0.5, 0, 0.25);
+  const wingR = new THREE.Mesh(wingGeo, wingMat);
+  wingR.position.x = -1.55;
+  pivotR.add(wingR);
+  group.add(pivotR);
+
+  group.visible = false;
+  scene.add(group);
+
+  return { group, wingL, wingR };
+}
+
+const hawkAssets = createHawk();
+hawk.group = hawkAssets.group;
+hawk.wingL = hawkAssets.wingL;
+hawk.wingR = hawkAssets.wingR;
+
+// Ray-cast a pointer position onto the plane at the flock's height.
+const focusPoint = new THREE.Vector3();
+const focusPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -CONFIG.flockHeight);
+const raycaster = new THREE.Raycaster();
+
+function pointerFocus(clientX, clientY, target) {
+  const ndc = new THREE.Vector2(
+    (clientX / window.innerWidth) * 2 - 1,
+    -(clientY / window.innerHeight) * 2 + 1
+  );
+  raycaster.setFromCamera(ndc, camera);
+  if (raycaster.ray.intersectPlane(focusPlane, target)) {
+    target.y = CONFIG.flockHeight + (Math.random() - 0.5) * 6;
+  } else {
+    target.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, 220);
+  }
+  return target;
+}
+
+function spawnHawk(clientX, clientY) {
+  // The hawk appears near the pointer, but hunts the flock itself.
+  pointerFocus(clientX, clientY, _desiredPos);
+  const spawn = _desiredPos.clone().lerp(camera.position, 0.12);
+  spawn.y = Math.max(spawn.y, CONFIG.minHeight + 18);
+
+  hawk.position.copy(spawn);
+  hawk.velocity.copy(flockCentroid).sub(spawn).setLength(26);
+  hawkTarget.copy(flockCentroid);
+  hawkGoal.copy(flockCentroid);
+
+  hawk.active = true;
+  hawk.state = 'hunting';
+  hawk.timer = 0;
+
+  hawk.group.visible = true;
+  hawk.group.position.copy(hawk.position);
+
+  // First shockwave originates where the hawk meets the flock.
+  wave.active = true;
+  wave.start = simClock.value;
+  wave.x = flockCentroid.x + (hawk.position.x - flockCentroid.x) * 0.45;
+  wave.y = CONFIG.flockHeight;
+  wave.z = flockCentroid.z + (hawk.position.z - flockCentroid.z) * 0.45;
+  wave.last = -100;
+
+  fadeHint();
+}
+
+function updateHawk(dt, time) {
+  if (!hawk.active) {
+    if (hawk.state === 'leaving') {
+      hawk.state = 'idle';
+      hawk.group.visible = false;
+    }
+    return;
+  }
+
+  if (hawk.state === 'leaving') {
+    hawk.timer -= dt;
+    hawk.position.addScaledVector(hawk.velocity, dt);
+    if (hawk.timer <= 0 || hawk.position.length() > 620) {
+      hawk.active = false;
+      hawk.state = 'idle';
+      hawk.group.visible = false;
+    }
+    return;
+  }
+
+  hawk.timer += dt;
+
+  // Chase the flock itself, then circle it.
+  hawkTarget.copy(flockCentroid);
+  hawkGoal.lerp(hawkTarget, 1 - Math.exp(-dt * 1.6));
+
+  const orbitRadius = 14 + Math.sin(time * 0.7) * 5;
+  const angle = time * 1.35;
+  hawkOrbit.set(
+    hawkGoal.x + Math.cos(angle) * orbitRadius,
+    hawkGoal.y + Math.sin(time * 1.1) * 9,
+    hawkGoal.z + Math.sin(angle) * orbitRadius
+  );
+
+  _desiredHawk.subVectors(hawkOrbit, hawk.position).setLength(42);
+  _steerHawk.subVectors(_desiredHawk, hawk.velocity).clampLength(0, 90);
+  hawk.velocity.addScaledVector(_steerHawk, Math.min(1, dt * 2.4));
+  hawk.position.addScaledVector(hawk.velocity, dt);
+
+  // Fresh ripples while the hawk is stalking.
+  if (hawk.timer - wave.last > 2.4 && hawk.velocity.length() > 18) {
+    wave.active = true;
+    wave.start = simClock.value;
+    wave.x = flockCentroid.x + (hawk.position.x - flockCentroid.x) * 0.4;
+    wave.y = CONFIG.flockHeight;
+    wave.z = flockCentroid.z + (hawk.position.z - flockCentroid.z) * 0.4;
+    wave.last = hawk.timer;
+  }
+
+  // Orient along the flight path, then roll into the turn.
+  _look.position.copy(hawk.position);
+  _lookFrom.copy(hawk.position).add(hawk.velocity);
+  _look.lookAt(_lookFrom);
+  _qLook.setFromRotationMatrix(_look.matrix);
+  const roll = clamp(-(hawk.velocity.x + hawk.velocity.z) * 0.02, -0.7, 0.7);
+  _qRoll.setFromAxisAngle(_rollAxis, roll);
+  hawk.group.quaternion.copy(_qLook).multiply(_qRoll);
+  hawk.group.position.copy(hawk.position);
+
+  const flapSpeed = hawk.velocity.length() > 34 ? 9.5 : 7.0;
+  const flap = Math.sin(time * flapSpeed);
+  hawk.wingL.rotation.z = flap * 0.55;
+  hawk.wingR.rotation.z = -flap * 0.55;
+}
+
+function releaseHawk() {
+  if (!hawk.active) return;
+  hawk.state = 'leaving';
+  hawk.timer = 3.2;
+  _desired.copy(hawk.position).sub(flockCentroid).setLength(1);
+  hawk.velocity.copy(_desired).multiplyScalar(26);
+  hawk.velocity.y = 22;
+}
+
+/* ================================================================== *
+ * 6. ENVIRONMENT: SKY, LAKE, REEDS, TREELINE
+ * ================================================================== */
+
+const skyUniforms = {
+  uTop: { value: new THREE.Color(0x6f72a8) },
+  uHorizon: { value: new THREE.Color(0xf0b183) },
+  uSunColor: { value: new THREE.Color(0xffc98f) },
+  uSunDir: { value: new THREE.Vector3(0, 0.2, -1).normalize() },
+  uSunGlow: { value: 1.0 },
+};
+
+const SKY_KEYS = [
+  { t: 0.00, horizon: 0xf0b183, top: 0x6f72a8, sunEl: 0.16 },
+  { t: 0.28, horizon: 0xd98a92, top: 0x5b5690, sunEl: 0.05 },
+  { t: 0.55, horizon: 0x9a8fb0, top: 0x333a6b, sunEl: -0.10 },
+  { t: 0.78, horizon: 0x6b6f9c, top: 0x232a4d, sunEl: -0.28 },
+  { t: 1.00, horizon: 0xf0b183, top: 0x6f72a8, sunEl: 0.16 },
+];
+
+const skyTopKeys = SKY_KEYS.map((k) => new THREE.Color(k.top));
+const skyHorizonKeys = SKY_KEYS.map((k) => new THREE.Color(k.horizon));
+const skySunEl = SKY_KEYS.map((k) => k.sunEl);
+
+const _skyTop = new THREE.Color();
+const _skyHorizon = new THREE.Color();
+const _sunDir = new THREE.Vector3();
+const SUN_AZIMUTH = -2.2;
+
+const SKY_VERT = /* glsl */`
+  varying vec3 vDir;
+  void main() {
+    vDir = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SKY_FRAG = /* glsl */`
+  uniform vec3 uTop;
+  uniform vec3 uHorizon;
+  uniform vec3 uSunColor;
+  uniform vec3 uSunDir;
+  uniform float uSunGlow;
+  varying vec3 vDir;
+
+  vec3 skyGradient(vec3 d) {
+    float h = clamp(d.y, 0.0, 1.0);
+    vec3 col = mix(uHorizon, uTop, pow(h, 0.45));
+    // Darker below the horizon so the dome hides under the water cleanly.
+    col = mix(col, uHorizon * 0.42, 1.0 - smoothstep(-0.45, 0.0, d.y));
+    float sd = max(dot(d, uSunDir), 0.0);
+    col += uSunColor * pow(sd, 6.0) * 0.26 * uSunGlow;
+    col += uSunColor * pow(sd, 90.0) * 1.5 * uSunGlow;
+    return col;
+  }
+
+  void main() {
+    vec3 col = skyGradient(normalize(vDir));
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(1500, 40, 24),
+  new THREE.ShaderMaterial({
+    uniforms: skyUniforms,
+    vertexShader: SKY_VERT,
+    fragmentShader: SKY_FRAG,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+  })
+);
+sky.frustumCulled = false;
+sky.renderOrder = -100;
+scene.add(sky);
+
+// Shared sky gradient used by both the dome and the lake's reflection.
+const SKY_GLSL = /* glsl */`
+  uniform vec3 uTop;
+  uniform vec3 uHorizon;
+  uniform vec3 uSunColor;
+  uniform vec3 uSunDir;
+  uniform float uSunGlow;
+
+  vec3 skyGradient(vec3 d) {
+    float h = clamp(d.y, 0.0, 1.0);
+    vec3 col = mix(uHorizon, uTop, pow(h, 0.45));
+    col = mix(col, uHorizon * 0.42, 1.0 - smoothstep(-0.45, 0.0, d.y));
+    float sd = max(dot(d, uSunDir), 0.0);
+    col += uSunColor * pow(sd, 6.0) * 0.26 * uSunGlow;
+    col += uSunColor * pow(sd, 90.0) * 1.5 * uSunGlow;
+    return col;
+  }
+`;
+
+const waterUniforms = {
+  uTime: { value: 0 },
+  uTop: { value: new THREE.Color(0x6f72a8) },
+  uHorizon: { value: new THREE.Color(0xf0b183) },
+  uSunColor: { value: new THREE.Color(0xffc98f) },
+  uSunDir: { value: new THREE.Vector3(0, 0.2, -1).normalize() },
+  uSunGlow: { value: 1.0 },
+  uFogColor: { value: new THREE.Color(0xf0b183) },
+  uFogDensity: { value: CONFIG.fogDensity },
+  uReflection: { value: null },
+  uMirrorVP: { value: new THREE.Matrix4() },
+};
+
+const WATER_VERT = /* glsl */`
+  varying vec3 vWorldPos;
+  void main() {
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorldPos = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const WATER_FRAG = /* glsl */`
+  uniform float uTime;
+  uniform vec3 uFogColor;
+  uniform float uFogDensity;
+  uniform sampler2D uReflection;
+  uniform mat4 uMirrorVP;
+
+  varying vec3 vWorldPos;
+
+  ${SKY_GLSL}
+
+  void main() {
+    vec3 V = normalize(cameraPosition - vWorldPos);
+
+    // Calm, broad swells; the normal perturbation stays subtle.
+    vec3 n = normalize(vec3(
+      0.045 * sin(vWorldPos.z * 0.23 + uTime * 0.65) * cos(vWorldPos.x * 0.17 - uTime * 0.45),
+      1.0,
+      0.045 * cos(vWorldPos.x * 0.21 - uTime * 0.55) * sin(vWorldPos.z * 0.27 + uTime * 0.75)
+    ));
+
+    vec3 R = reflect(-V, n);
+    vec3 reflectedSky = skyGradient(R);
+
+    // Mirrored flock/treeline render, distorted by the swell.
+    vec2 mirrorUV = (uMirrorVP * vec4(vWorldPos, 1.0)).xy * 0.5 + 0.5;
+    mirrorUV += n.xz * 0.012;
+    float inside = step(0.0, mirrorUV.x) * step(mirrorUV.x, 1.0)
+                 * step(0.0, mirrorUV.y) * step(mirrorUV.y, 1.0);
+    vec4 reflection = texture2D(uReflection, clamp(mirrorUV, 0.0, 1.0));
+    float coverage = clamp(reflection.a, 0.0, 1.0) * inside;
+    vec3 flockReflection = reflection.rgb * coverage;
+
+    // Fresnel: mirror-like at grazing angles, water-like toward the camera.
+    float fresnel = 0.15 + 0.85 * pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
+
+    // The lake carries the sky; birds and treeline darken it where the mirror shows them.
+    vec3 color = mix(reflectedSky, flockReflection, clamp(coverage * (0.35 + 0.65 * fresnel), 0.0, 1.0));
+
+    // Sun glitter path.
+    float sunDot = max(dot(R, uSunDir), 0.0);
+    color += uSunColor * pow(sunDot, 420.0) * 3.2 * uSunGlow;
+    color += uSunColor * pow(sunDot, 24.0) * 0.22 * uSunGlow;
+
+    // Fog to the horizon colour, so the water meets the sky without a seam.
+    float dist = length(cameraPosition - vWorldPos);
+    float fog = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
+    color = mix(color, uFogColor, clamp(fog, 0.0, 1.0));
+
+    gl_FragColor = vec4(color, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
+const water = new THREE.Mesh(
+  new THREE.CircleGeometry(1400, 96),
+  new THREE.ShaderMaterial({
+    uniforms: waterUniforms,
+    vertexShader: WATER_VERT,
+    fragmentShader: WATER_FRAG,
+    fog: false,
+  })
+);
+water.rotation.x = -Math.PI / 2;
+water.position.y = CONFIG.waterY;
+scene.add(water);
+
+// Distant reeds: instanced blades at the water's edge.
+const reedCount = IS_MOBILE ? 260 : 420;
+const reedGeo = new THREE.PlaneGeometry(0.9, 1, 1, 1);
+reedGeo.translate(0, 0.5, 0);
+const reedMaterial = new THREE.MeshBasicMaterial({ color: 0x171a26, side: THREE.DoubleSide, fog: true });
+const reeds = new THREE.InstancedMesh(reedGeo, reedMaterial, reedCount);
+{
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < reedCount; i++) {
+    const a = Math.random() * TAU;
+    const r = 300 + Math.random() * 150;
+    dummy.position.set(Math.cos(a) * r, CONFIG.waterY, Math.sin(a) * r);
+    dummy.rotation.set(0, Math.random() * TAU, 0);
+    const h = 3 + Math.random() * 11;
+    dummy.scale.set(0.5 + Math.random() * 1.1, h, 0.5 + Math.random() * 1.1);
+    dummy.updateMatrix();
+    reeds.setMatrixAt(i, dummy.matrix);
+  }
+  reeds.instanceMatrix.needsUpdate = true;
+}
+reeds.frustumCulled = false;
+scene.add(reeds);
+
+// Treeline: a ring of low conifers for scale at the far shore.
+const treeCount = IS_MOBILE ? 90 : 160;
+const treeGeo = new THREE.ConeGeometry(1, 1, 7);
+const treeMaterial = new THREE.MeshBasicMaterial({ color: 0x20243a, fog: true });
+const trees = new THREE.InstancedMesh(treeGeo, treeMaterial, treeCount);
+{
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < treeCount; i++) {
+    const a = Math.random() * TAU;
+    const r = 430 + Math.random() * 190;
+    const h = 18 + Math.random() * 34;
+    dummy.position.set(Math.cos(a) * r, CONFIG.waterY + h * 0.42, Math.sin(a) * r);
+    dummy.scale.set(14 + Math.random() * 22, h, 14 + Math.random() * 22);
+    dummy.rotation.set(0, Math.random() * TAU, 0);
+    dummy.updateMatrix();
+    trees.setMatrixAt(i, dummy.matrix);
+  }
+  trees.instanceMatrix.needsUpdate = true;
+}
+trees.frustumCulled = false;
+scene.add(trees);
+
+/* ================================================================== *
+ * 7. MIRRORED REFLECTION PASS
+ * ================================================================== */
+
+const reflectionTarget = new THREE.WebGLRenderTarget(256, 144, {
+  minFilter: THREE.LinearFilter,
+  magFilter: THREE.LinearFilter,
+  depthBuffer: true,
+  stencilBuffer: false,
+});
+waterUniforms.uReflection.value = reflectionTarget.texture;
+
+const mirrorCamera = new THREE.PerspectiveCamera(50, 1, 0.5, 3200);
+const mirrorVP = new THREE.Matrix4();
+const hiddenObjects = [sky, water, reeds, trees];
+const hiddenState = hiddenObjects.map((o) => o.visible);
+
+function resizeReflection() {
+  const scale = IS_MOBILE ? CONFIG.reflectionScaleMobile : CONFIG.reflectionScale;
+  const pr = renderer.getPixelRatio();
+  let w = Math.max(2, Math.round(window.innerWidth * pr * scale));
+  let h = Math.max(2, Math.round(window.innerHeight * pr * scale));
+  const limit = CONFIG.maxReflectionDimension;
+  const ratio = Math.min(1, limit / Math.max(w, h));
+  w = Math.max(2, Math.round(w * ratio));
+  h = Math.max(2, Math.round(h * ratio));
+
+  reflectionTarget.setSize(w, h);
+  mirrorCamera.aspect = w / h;
+  mirrorCamera.updateProjectionMatrix();
+  waterUniforms.uReflection.value = reflectionTarget.texture;
+}
+
+function updateReflection() {
+  // Mirror the camera across the water plane so the render target is the reflection.
+  mirrorCamera.position.set(camera.position.x, -camera.position.y, camera.position.z);
+  mirrorCamera.up.set(0, 1, 0);
+  mirrorCamera.lookAt(cam.target.x, -cam.target.y, cam.target.z);
+  mirrorCamera.updateMatrixWorld();
+  mirrorVP.multiplyMatrices(mirrorCamera.projectionMatrix, mirrorCamera.matrixWorldInverse);
+  waterUniforms.uMirrorVP.value.copy(mirrorVP);
+
+  for (let i = 0; i < hiddenObjects.length; i++) hiddenObjects[i].visible = false;
+
+  const previousTarget = renderer.getRenderTarget();
+  const previousClear = renderer.getClearColor(new THREE.Color());
+  const previousAlpha = renderer.getClearAlpha();
+
+  renderer.setRenderTarget(reflectionTarget);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear(true, false, false);
+  renderer.render(scene, mirrorCamera);
+
+  renderer.setRenderTarget(previousTarget);
+  renderer.setClearColor(previousClear, previousAlpha);
+
+  for (let i = 0; i < hiddenObjects.length; i++) hiddenObjects[i].visible = hiddenState[i];
+}
+
+/* ================================================================== *
+ * 8. SKY / TIME OF DAY
+ * ================================================================== */
+
+const _todTemp = new THREE.Vector3();
+
+function sampleSky(t) {
+  let k = 0;
+  while (k < SKY_KEYS.length - 2 && t > SKY_KEYS[k + 1].t) k++;
+  const span = SKY_KEYS[k + 1].t - SKY_KEYS[k].t;
+  const e = span > 0 ? clamp((t - SKY_KEYS[k].t) / span, 0, 1) : 0;
+
+  _skyHorizon.copy(skyHorizonKeys[k]).lerp(skyHorizonKeys[k + 1], e);
+  _skyTop.copy(skyTopKeys[k]).lerp(skyTopKeys[k + 1], e);
+  const el = lerp(skySunEl[k], skySunEl[k + 1], e);
+
+  _sunDir.set(
+    Math.cos(el) * Math.sin(SUN_AZIMUTH),
+    Math.sin(el),
+    Math.cos(el) * Math.cos(SUN_AZIMUTH)
+  ).normalize();
+
+  const glow = 0.35 + 0.65 * smoothstep(-0.30, 0.20, el);
+
+  skyUniforms.uHorizon.value.copy(_skyHorizon);
+  skyUniforms.uTop.value.copy(_skyTop);
+  skyUniforms.uSunDir.value.copy(_sunDir);
+  skyUniforms.uSunGlow.value = glow;
+
+  waterUniforms.uHorizon.value.copy(_skyHorizon);
+  waterUniforms.uTop.value.copy(_skyTop);
+  waterUniforms.uSunDir.value.copy(_sunDir);
+  waterUniforms.uSunGlow.value = glow;
+  waterUniforms.uFogColor.value.copy(_skyHorizon);
+
+  birdUniforms.uFogColor.value.copy(_skyHorizon);
+  scene.fog.color.copy(_skyHorizon);
+
+  return glow;
+}
+
+function todLabel(t) {
+  if (t < 0.16) return 'Amber';
+  if (t < 0.40) return 'Violet';
+  if (t < 0.68) return 'Deep blue';
+  return 'Indigo';
+}
+
+/* ================================================================== *
+ * 9. UI
+ * ================================================================== */
+
+const $ = (id) => document.getElementById(id);
+
+const vBirds = $('vBirds');
+const vTight = $('vTight');
+const vSpeed = $('vSpeed');
+const vTod = $('vTod');
+const tightnessInput = $('tightness');
+const speedInput = $('speed');
+const todInput = $('tod');
+const autoBtn = $('autoBtn');
+const soundBtn = $('soundBtn');
+const resetBtn = $('resetBtn');
+const panelToggle = $('panelToggle');
+const panel = $('panel');
+const hint = $('hint');
+
+vBirds.textContent = N.toLocaleString('en-US');
+
+const DEFAULTS = { tightness: 48, speed: 100 };
+
+// Tightness slider (0..100) maps to the cohesion weight used by the boids.
+const TIGHTNESS_MIN_COHESION = 0.25;
+const TIGHTNESS_SPAN_COHESION = 1.15;
+
+function applyTightness(value) {
+  params.cohesion = TIGHTNESS_MIN_COHESION + TIGHTNESS_SPAN_COHESION * (value / 100);
+  vTight.textContent = String(value);
+}
+
+function applySpeed(value) {
+  params.speedFactor = 0.5 + (value / 200);
+  vSpeed.textContent = params.speedFactor.toFixed(2) + '\u00d7';
+}
+
+function syncAutoButton() {
+  autoBtn.setAttribute('aria-pressed', String(params.autoTod));
+}
+
+function setTodFromInput(value, auto) {
+  params.tod = value / 1000;
+  params.autoTod = auto;
+  vTod.textContent = todLabel(params.tod);
+  syncAutoButton();
+}
+
+tightnessInput.addEventListener('input', () => applyTightness(Number(tightnessInput.value)));
+speedInput.addEventListener('input', () => applySpeed(Number(speedInput.value)));
+
+todInput.addEventListener('pointerdown', () => { todInput.dataset.dragging = '1'; });
+todInput.addEventListener('pointerup', () => { delete todInput.dataset.dragging; });
+todInput.addEventListener('input', () => {
+  // Dragging the slider takes manual control of the time of day.
+  setTodFromInput(Number(todInput.value), false);
+});
+
+autoBtn.addEventListener('click', () => {
+  params.autoTod = !params.autoTod;
+  if (params.autoTod) params.tod = (simClock.value / CONFIG.skyLoopSeconds) % 1;
+  syncAutoButton();
+  vTod.textContent = todLabel(params.tod);
+  if (!params.autoTod) todInput.value = Math.round(params.tod * 1000);
+});
+
+soundBtn.addEventListener('click', toggleSound);
+resetBtn.addEventListener('click', resetScene);
+
+panelToggle.addEventListener('click', () => {
+  const open = panelToggle.getAttribute('aria-expanded') === 'true';
+  panelToggle.setAttribute('aria-expanded', String(!open));
+  panel.hidden = open;
+});
+
+let hintTimer = window.setTimeout(fadeHint, 9000);
+
+function fadeHint() {
+  window.clearTimeout(hintTimer);
+  hint.classList.add('fade');
+}
+
+function fadeHintOnce() {
+  if (!hint.classList.contains('fade')) fadeHint();
+}
+
+/* ---- audio: synthesised wind and water, off by default ---- */
+
+let audioCtx = null;
+let audioMaster = null;
+let audioOn = false;
+
+function toggleSound() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+
+  if (!audioCtx) {
+    audioCtx = new Ctx();
+    audioMaster = audioCtx.createGain();
+    audioMaster.gain.value = 0.0001;
+    audioMaster.connect(audioCtx.destination);
+
+    // One noise bed, filtered two ways: wind (band-pass) and water (low-pass).
+    const length = Math.floor(audioCtx.sampleRate * 4);
+    const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+
+    const wind = audioCtx.createBufferSource();
+    wind.buffer = buffer;
+    wind.loop = true;
+    const windFilter = audioCtx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 420;
+    windFilter.Q.value = 0.6;
+    const windGain = audioCtx.createGain();
+    windGain.gain.value = 0.14;
+    wind.connect(windFilter).connect(windGain).connect(audioMaster);
+    wind.start();
+
+    const water = audioCtx.createBufferSource();
+    water.buffer = buffer;
+    water.loop = true;
+    const waterFilter = audioCtx.createBiquadFilter();
+    waterFilter.type = 'lowpass';
+    waterFilter.frequency.value = 720;
+    const waterGain = audioCtx.createGain();
+    waterGain.gain.value = 0.09;
+    water.connect(waterFilter).connect(waterGain).connect(audioMaster);
+    water.start();
+
+    // Slow swell in the overall level.
+    const lfo = audioCtx.createOscillator();
+    lfo.frequency.value = 0.07;
+    const lfoGain = audioCtx.createGain();
+    lfoGain.gain.value = 0.03;
+    lfo.connect(lfoGain).connect(audioMaster.gain);
+    lfo.start();
+  }
+
+  audioOn = !audioOn;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  const now = audioCtx.currentTime;
+  audioMaster.gain.cancelScheduledValues(now);
+  audioMaster.gain.setValueAtTime(Math.max(audioMaster.gain.value, 0.0001), now);
+  audioMaster.gain.linearRampToValueAtTime(audioOn ? 0.35 : 0.0001, now + (audioOn ? 2.5 : 1.5));
+
+  soundBtn.setAttribute('aria-pressed', String(audioOn));
+}
+
+/* ================================================================== *
+ * 10. RESET
+ * ================================================================== */
+
+function resetScene() {
+  params.tod = 0;
+  params.autoTod = true;
+  params.cohesion = TIGHTNESS_MIN_COHESION + TIGHTNESS_SPAN_COHESION * (DEFAULTS.tightness / 100);
+  params.speedFactor = 0.5 + (DEFAULTS.speed / 200);
+
+  tightnessInput.value = String(DEFAULTS.tightness);
+  speedInput.value = String(DEFAULTS.speed);
+  todInput.value = '0';
+  vTight.textContent = String(DEFAULTS.tightness);
+  vSpeed.textContent = params.speedFactor.toFixed(2) + '\u00d7';
+  vTod.textContent = todLabel(0);
+  syncAutoButton();
+
+  seedBirds();
+  fear.fill(0);
+  wave.active = false;
+  releaseHawk();
+  hawk.active = false;
+  hawk.state = 'idle';
+  hawk.group.visible = false;
+
+  cam.azimuth = HOME_AZIMUTH;
+  cam.elevation = CONFIG.homeHeight;
+  cam.distance = CONFIG.homeDistance;
+  cam.desiredAzimuth = HOME_AZIMUTH;
+  cam.desiredElevation = CONFIG.homeHeight;
+  cam.desiredDistance = CONFIG.homeDistance;
+  cam.target.copy(HOME_TARGET);
+  cam.desiredTarget.copy(HOME_TARGET);
+
+  camera.position.set(0, 59, 242);
+  camera.lookAt(HOME_TARGET);
+
+  simClock.value = 0;
+  centroidTimer = 0;
+  spreadObserved = 0;
+  maxFearObserved = 0;
+}
+
+/* ================================================================== *
+ * 11. POINTER INPUT: hawk with the left button / one finger, orbit otherwise
+ * ================================================================== */
+
+const pointers = new Map();
+let hawkArmed = false;
+let orbitMode = false;
+const orbitLast = { x: 0, y: 0, d: 0 };
+
+canvas.addEventListener('pointerdown', (event) => {
+  canvas.setPointerCapture(event.pointerId);
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+  if (pointers.size === 1) {
+    if (event.pointerType === 'mouse' && event.button !== 0) {
+      beginOrbit(event);
+    } else {
+      hawkArmed = true;
+      spawnHawk(event.clientX, event.clientY);
+    }
+  } else if (pointers.size === 2) {
+    // A second finger takes over: orbiting, not hunting.
+    hawkArmed = false;
+    releaseHawk();
+    orbitMode = true;
+    const [a, b] = [...pointers.values()];
+    orbitLast.x = (a.x + b.x) / 2;
+    orbitLast.y = (a.y + b.y) / 2;
+    orbitLast.d = Math.hypot(a.x - b.x, a.y - b.y);
+  }
+});
+
+function beginOrbit(event) {
+  orbitMode = true;
+  orbitLast.x = event.clientX;
+  orbitLast.y = event.clientY;
+  orbitLast.d = 0;
+}
+
+canvas.addEventListener('pointermove', (event) => {
+  const pointer = pointers.get(event.pointerId);
+  if (!pointer) return;
+  pointer.x = event.clientX;
+  pointer.y = event.clientY;
+
+  if (orbitMode) {
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+
+      cam.desiredAzimuth -= (mx - orbitLast.x) * 0.005;
+      cam.desiredElevation += (my - orbitLast.y) * 0.005;
+      if (orbitLast.d > 0 && d > 0) cam.desiredDistance *= orbitLast.d / d;
+      cam.desiredDistance = clamp(cam.desiredDistance, CONFIG.minDistance, CONFIG.maxDistance);
+
+      orbitLast.x = mx;
+      orbitLast.y = my;
+      orbitLast.d = d;
+    } else {
+      cam.desiredAzimuth -= (pointer.x - orbitLast.x) * 0.005;
+      cam.desiredElevation += (pointer.y - orbitLast.y) * 0.005;
+      orbitLast.x = pointer.x;
+      orbitLast.y = pointer.y;
+    }
+    cam.desiredElevation = clamp(cam.desiredElevation, 0.06, 1.15);
+    return;
+  }
+
+  if (hawkArmed && pointers.size === 1) {
+    pointerFocus(event.clientX, event.clientY, hawkTarget);
+  }
+});
+
+function endPointer(event) {
+  pointers.delete(event.pointerId);
+
+  if (pointers.size === 0) {
+    if (hawkArmed) {
+      releaseHawk();
+      hawkArmed = false;
+    }
+    orbitMode = false;
+  } else if (pointers.size === 1) {
+    const [remaining] = [...pointers.values()];
+    orbitLast.x = remaining.x;
+    orbitLast.y = remaining.y;
+  }
+}
+
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+canvas.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  cam.desiredDistance = clamp(cam.desiredDistance * Math.exp(event.deltaY * 0.001), CONFIG.minDistance, CONFIG.maxDistance);
+}, { passive: false });
+
+/* ================================================================== *
+ * 12. RESIZE, PIXEL RATIO, ADAPTIVE QUALITY
+ * ================================================================== */
+
+let adaptivePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+let frameTimeEma = 16;
+let dprCooldown = 0;
+let qualityFrames = 0;
+
+function applyPixelRatio() {
+  renderer.setPixelRatio(adaptivePixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  resizeReflection();
+}
+
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(adaptivePixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  resizeReflection();
+}
+
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', () => window.setTimeout(onResize, 120));
+
+/* ================================================================== *
+ * 13. PER-FRAME UPDATES
+ * ================================================================== */
+
+const birdOffsetArray = birdOffsets.array;
+const birdDirArray = birdDirs.array;
+const birdBankArray = birdBanks.array;
+
+function updateBirdAttributes() {
+  for (let i = 0; i < N; i++) {
+    const i3 = i * 3;
+    birdOffsetArray[i3] = pos[i3];
+    birdOffsetArray[i3 + 1] = pos[i3 + 1];
+    birdOffsetArray[i3 + 2] = pos[i3 + 2];
+
+    const x = vel[i3];
+    const y = vel[i3 + 1];
+    const z = vel[i3 + 2];
+    const len = Math.sqrt(x * x + y * y + z * z) || 1;
+    birdDirArray[i3] = x / len;
+    birdDirArray[i3 + 1] = y / len;
+    birdDirArray[i3 + 2] = z / len;
+
+    birdBankArray[i] = bank[i];
+  }
+  birdOffsets.needsUpdate = true;
+  birdDirs.needsUpdate = true;
+  birdBanks.needsUpdate = true;
+}
+
+function computeCentroid() {
+  let sx = 0, sy = 0, sz = 0;
+  for (let i = 0; i < N; i++) {
+    sx += pos[i * 3];
+    sy += pos[i * 3 + 1];
+    sz += pos[i * 3 + 2];
+  }
+  flockCentroid.set(sx / N, sy / N, sz / N);
+
+  let total = 0;
+  for (let i = 0; i < N; i++) {
+    total += Math.sqrt((pos[i * 3] - flockCentroid.x) ** 2 + (pos[i * 3 + 1] - flockCentroid.y) ** 2 + (pos[i * 3 + 2] - flockCentroid.z) ** 2);
+  }
+  spreadObserved = total / N;
+}
+
+function updateCamera(dt, time) {
+  // Slow autonomous drift, independent of the visitor's orbit.
+  if (!driftPaused) cam.desiredAzimuth += dt * 0.035;
+  cam.desiredElevation = CONFIG.homeHeight + Math.sin(time * 0.11) * 0.045;
+  cam.desiredDistance = CONFIG.homeDistance + Math.sin(time * 0.07) * 16;
+  cam.desiredElevation = clamp(cam.desiredElevation, 0.06, 1.15);
+  cam.desiredDistance = clamp(cam.desiredDistance, CONFIG.minDistance, CONFIG.maxDistance);
+
+  // Keep the flock framed without stealing control from the visitor.
+  cam.desiredTarget.copy(HOME_TARGET).lerp(flockCentroid, 0.35);
+
+  _offset.set(
+    Math.cos(cam.desiredElevation) * Math.cos(cam.desiredAzimuth) * cam.desiredDistance,
+    Math.sin(cam.desiredElevation) * cam.desiredDistance,
+    Math.cos(cam.desiredElevation) * Math.sin(cam.desiredAzimuth) * cam.desiredDistance
+  );
+  _desiredPos.copy(cam.desiredTarget).add(_offset);
+
+  if (_desiredPos.y < CONFIG.minCameraHeight) _desiredPos.y = CONFIG.minCameraHeight;
+
+  const k = 1 - Math.exp(-dt * 2.4);
+  camera.position.lerp(_desiredPos, k);
+  cam.target.lerp(cam.desiredTarget, 1 - Math.exp(-dt * 0.5));
+  camera.lookAt(cam.target);
+}
+
+/* ================================================================== *
+ * 14. MAIN LOOP
+ * ================================================================== */
+
+const FIXED_DT = 1 / 60;
+const clock = new THREE.Clock();
+let accumulator = 0;
+let paused = false;
+let fpsFrames = 0;
+let fpsStart = performance.now();
+
+function frame() {
+  requestAnimationFrame(frame);
+
+  const dt = Math.min(clock.getDelta(), 0.1);
+  frameTimeEma = frameTimeEma * 0.95 + dt * 1000 * 0.05;
+
+  if (paused) return;
+
+  // Fixed-timestep simulation, decoupled from the render rate.
+  const simStart = performance.now();
+  accumulator += dt;
+  let steps = 0;
+  while (accumulator >= FIXED_DT && steps < 4) {
+    simClock.value += FIXED_DT;
+    stepBoids(FIXED_DT, simClock.value);
+    accumulator -= FIXED_DT;
+    steps++;
+  }
+  if (steps === 4) accumulator = 0;
+  const simMs = performance.now() - simStart;
+
+  updateBirdAttributes();
+
+  // Auto time of day advances on a 90-second loop.
+  if (params.autoTod) {
+    params.tod = (simClock.value / CONFIG.skyLoopSeconds) % 1;
+    if (document.activeElement !== todInput && todInput.dataset.dragging !== '1') {
+      todInput.value = String(Math.round(params.tod * 1000));
+    }
+    vTod.textContent = todLabel(params.tod);
+  }
+
+  if (centroidTimer <= 0) {
+    centroidTimer = 0.25;
+    computeCentroid();
+  }
+  centroidTimer -= dt;
+
+  updateHawk(dt, simClock.value);
+  updateCamera(dt, simClock.value);
+
+  birdUniforms.uTime.value = simClock.value;
+  waterUniforms.uTime.value = simClock.value;
+
+  const renderStart = performance.now();
+  updateReflection();
+  renderer.render(scene, camera);
+  const renderMs = performance.now() - renderStart;
+
+  window.__murmurationDebug.drawCalls = renderer.info.render.calls;
+  window.__murmurationDebug.triangles = renderer.info.render.triangles;
+
+  // Adaptive resolution: step down after sustained slowness, back up slowly.
+  if (--dprCooldown <= 0) {
+    if (frameTimeEma > 23 && adaptivePixelRatio > 1) {
+      adaptivePixelRatio = Math.max(1, adaptivePixelRatio - 0.5);
+      applyPixelRatio();
+      dprCooldown = 240;
+    } else if (frameTimeEma < 13 && adaptivePixelRatio < maxPixelRatio && qualityFrames > 600) {
+      adaptivePixelRatio = Math.min(maxPixelRatio, adaptivePixelRatio + 0.25);
+      applyPixelRatio();
+      dprCooldown = 400;
+    }
+    if (frameTimeEma < 14) qualityFrames += 1;
+  }
+
+  // Debug hook (only with ?debug), used by automated checks.
+  const dbg = window.__murmurationDebug;
+  if (dbg) {
+    fpsFrames++;
+    const nowMs = performance.now();
+    if (nowMs - fpsStart >= 500) {
+      dbg.fps = (fpsFrames * 1000) / (nowMs - fpsStart);
+      fpsFrames = 0;
+      fpsStart = nowMs;
+    }
+    dbg.fearMax = maxFearObserved;
+    dbg.spread = spreadObserved;
+    dbg.hawkActive = hawk.active;
+    dbg.hawkState = hawk.state;
+    dbg.drawCalls = renderer.info.render.calls;
+    dbg.triangles = renderer.info.render.triangles;
+    dbg.simMs = simMs;
+    dbg.renderMs = renderMs;
+    dbg.maxCell = debugStats.maxCell;
+    dbg.avgNeighbours = debugStats.avgNeighbours;
+    dbg.nanPositions = debugStats.nanPositions;
+    dbg.gridMs = debugStats.gridMs;
+    dbg.loopMs = debugStats.loopMs;
+
+    if (dbg.capture) {
+      dbg.capture = false;
+      dbg.stats = samplePixels();
+    }
+  }
+}
+
+/* Downsample the current frame and report region colours + bird pixels.
+   Used by automated checks; runs only when a capture is requested. */
+function samplePixels() {
+  const w = 200;
+  const h = Math.max(1, Math.round((w * canvas.height) / canvas.width));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(canvas, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+
+  const region = (x0, y0, x1, y1) => {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = (y * w + x) * 4;
+        r += data[i]; g += data[i + 1]; b += data[i + 2];
+        n++;
+      }
+    }
+    return [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+  };
+
+  const yMid = Math.round(h * 0.34);
+  const yWater = Math.round(h * 0.74);
+  let dark = 0;
+  let birdish = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const lum = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+      if (lum < 55) dark++;
+      if (y > yMid && y < yWater && lum < 90) birdish++;
+    }
+  }
+
+  return {
+    sky: region(0, 0, w, Math.round(h * 0.18)),
+    mid: region(0, yMid, w, yWater),
+    water: region(0, yWater, w, h),
+    grid: sampleGrid(data, w, h, 24, 14),
+    darkPixels: dark,
+    birdishPixels: birdish,
+    width: w,
+    height: h,
+  };
+}
+
+function sampleGrid(data, w, h, cols, rows) {
+  const out = [];
+  for (let ry = 0; ry < rows; ry++) {
+    const row = [];
+    for (let rx = 0; rx < cols; rx++) {
+      const x0 = Math.floor((rx * w) / cols);
+      const x1 = Math.max(x0 + 1, Math.floor(((rx + 1) * w) / cols));
+      const y0 = Math.floor((ry * h) / rows);
+      const y1 = Math.max(y0 + 1, Math.floor(((ry + 1) * h) / rows));
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = (y * w + x) * 4;
+          r += data[i]; g += data[i + 1]; b += data[i + 2];
+          n++;
+        }
+      }
+      row.push([Math.round(r / n), Math.round(g / n), Math.round(b / n)]);
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+/* ---- boot ---- */
+
+applyTightness(DEFAULTS.tightness);
+applySpeed(DEFAULTS.speed);
+setTodFromInput(0, true);
+syncAutoButton();
+seedBirds();
+computeCentroid();
+onResize();
+camera.position.set(0, 59, 242);
+camera.lookAt(HOME_TARGET);
+
+window.__murmurationDebug = {
+  fps: 60,
+  birds: N,
+  fearMax: 0,
+  spread: 0,
+  hawkActive: false,
+  hawkState: 'idle',
+  drawCalls: 0,
+  triangles: 0,
+  benchSim: (iterations) => {
+    const t0 = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      simClock.value += FIXED_DT;
+      stepBoids(FIXED_DT, simClock.value);
+    }
+    return (performance.now() - t0) / iterations;
+  },
+  setDriftPaused: (value) => { driftPaused = !!value; },
+  testHawk: () => {
+    // Deterministic 60 Hz hawk test: hunt 3 s, release, recover 5 s.
+    const spreadNow = () => {
+      let sx = 0, sy = 0, sz = 0;
+      for (let i = 0; i < N; i++) { sx += pos[i * 3]; sy += pos[i * 3 + 1]; sz += pos[i * 3 + 2]; }
+      sx /= N; sy /= N; sz /= N;
+      let total = 0;
+      for (let i = 0; i < N; i++) total += Math.sqrt((pos[i * 3] - sx) ** 2 + (pos[i * 3 + 1] - sy) ** 2 + (pos[i * 3 + 2] - sz) ** 2);
+      return total / N;
+    };
+    const step = (n) => { for (let i = 0; i < n; i++) { simClock.value += FIXED_DT; stepBoids(FIXED_DT, simClock.value); } };
+    const maxFearNow = () => { let m = 0; for (let i = 0; i < N; i++) if (fear[i] > m) m = fear[i]; return m; };
+
+    hawkTarget.copy(flockCentroid);
+    hawk.position.copy(flockCentroid).set(flockCentroid.x, flockCentroid.y + 18, flockCentroid.z + 46);
+    hawk.velocity.set(0, 0, -24);
+    hawkGoal.copy(flockCentroid);
+    hawk.active = true;
+    hawk.state = 'hunting';
+    hawk.timer = 0;
+    hawk.group.visible = true;
+
+    step(180);
+    const held = { spread: +spreadNow().toFixed(1), fearMax: +maxFearNow().toFixed(3) };
+
+    hawk.active = false;
+    hawk.state = 'idle';
+    hawk.group.visible = false;
+    step(300);
+    const after = { spread: +spreadNow().toFixed(1), fearMax: +maxFearNow().toFixed(3) };
+    return { held, after };
+  },
+};
+
+if (new URLSearchParams(window.location.search).has('debug')) {
+  window.__murmuration = window.__murmurationDebug;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    paused = true;
+    accumulator = 0;
+  } else {
+    paused = false;
+    clock.getDelta();
+    accumulator = 0;
+  }
+});
+
+clock.start();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
